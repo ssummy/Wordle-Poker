@@ -19,7 +19,7 @@ export const SWEEP_INTERVAL_MS = 10_000;
  *   createRoom {hudEnabled}            -> roomCreated {roomId}
  *   join {roomId, name}                -> joined {roomId, playerId, reconnectToken}, then view
  *   reconnect {roomId, token}          -> joined {roomId, playerId, reconnectToken}, then view
- *   start | nextRound | rejoin | cancelPreMove   (no payload)
+ *   start | nextRound | endGame | rejoin | cancelPreMove   (no payload)
  *   guess {word} | queuePreMove {word} | addConditionalMove {move}
  *   cancelConditionalMove {id} | flipReveal {position} | choosePenalty {letter}
  * Server to client: roomCreated, joined, view (RoomView), error {code, message}.
@@ -42,6 +42,7 @@ const ACTION_TYPES = new Set([
   'cancelConditionalMove',
   'flipReveal',
   'choosePenalty',
+  'endGame',
 ]);
 
 function isObject(v: unknown): v is Json {
@@ -53,6 +54,7 @@ export function parseAction(type: string, payload: Json): Action | string {
   switch (type) {
     case 'start':
     case 'nextRound':
+    case 'endGame':
     case 'rejoin':
     case 'cancelPreMove':
       return { type } as Action;

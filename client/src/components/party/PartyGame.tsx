@@ -6,6 +6,7 @@ import { PokerTable } from '../table';
 import type { GameAction, NetError } from '../../net';
 import { PartyHud } from './partyHud';
 import { FaceUpLetters } from './FaceUpLetters';
+import { GameOver } from './GameOver';
 
 export interface PartyGameProps {
   view: RoomView;
@@ -19,10 +20,12 @@ export interface PartyGameProps {
 export function RoundResults({
   view,
   onNextRound,
+  onEndGame,
   onChoosePenalty,
 }: {
   view: RoomView;
   onNextRound: () => void;
+  onEndGame?: () => void;
   onChoosePenalty?: (letter: string) => void;
 }) {
   const isHost = view.hostId === view.you.id;
@@ -75,9 +78,14 @@ export function RoundResults({
         </div>
       )}
       {isHost ? (
-        <button type="button" onClick={onNextRound}>
-          Start next round
-        </button>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+          <button type="button" onClick={onNextRound}>
+            Start next round
+          </button>
+          <button type="button" onClick={onEndGame}>
+            End game
+          </button>
+        </div>
       ) : (
         <p>Waiting for the host to start the next round…</p>
       )}
@@ -169,9 +177,10 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
         {view.phase === 'roundEnd' && <RoundResults
             view={view}
             onNextRound={() => dispatch({ type: 'nextRound' })}
+            onEndGame={() => dispatch({ type: 'endGame' })}
             onChoosePenalty={(letter) => dispatch({ type: 'choosePenalty', letter })}
           />}
-        {view.phase === 'ended' && <p>The game has ended.</p>}
+        {view.phase === 'ended' && <GameOver view={view} />}
         {inRound && (
           <>
             <PreMovePanel

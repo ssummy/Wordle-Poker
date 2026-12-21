@@ -184,6 +184,26 @@ describe('Round end and the second-place Penalty Card choice', () => {
     room = act(room, b.id, { type: 'guess', word: secret });
     expect(room.players[0].roundsWon).toBe(2);
   });
+  it('tracks stats, and only the Host can end the game, after which each Player gets a result', () => {
+    let room = setup(2);
+    const [a, b] = room.players;
+    room = act(room, a.id, { type: 'guess', word: 'slate' });
+    room = act(room, b.id, { type: 'guess', word: 'slate' });
+    room = act(room, a.id, { type: 'guess', word: 'crane' });
+    room = act(room, b.id, { type: 'guess', word: 'crane' });
+    expect(room.phase).toBe('roundEnd');
+    const s = room.players[0].stats;
+    expect(s.guesses).toBe(2);
+    expect(s.wordsEliminated).toBe(6); // 7 words, then only 'crane' fits slate's colors
+    expect(s.wins).toBe(1);
+    expect(s.remainingAtWinTotal).toBe(1);
+    expect(s.rounds).toBe(1);
+    expect(s.green + s.yellow + s.grey).toBe(10);
+    expect(code(room, b.id, { type: 'endGame' })).toBe('not_host');
+    room = act(room, room.hostId, { type: 'endGame' });
+    expect(room.phase).toBe('ended');
+    expect(code(room, room.hostId, { type: 'nextRound' })).toBe('round_not_over');
+  });
   it('uses E when the second-place Player does not choose', () => {
     let room = setup(2);
     room = act(room, room.players[0].id, { type: 'guess', word: 'crane' });

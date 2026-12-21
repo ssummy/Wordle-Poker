@@ -1,4 +1,5 @@
 import { maskGuess } from '../shared/mask';
+import { computeAwards, metricValues } from '../shared/stats';
 import { bankRemaining, turnTimeLeft } from '../shared/timebank';
 import type { MaskedTile, Player, Room, RoomView } from '../shared/types';
 
@@ -24,6 +25,10 @@ export function viewFor(room: Room, playerId: string, now: number): RoomView {
     phase: room.phase,
     round: room.round,
     penaltyLetter: room.penaltyLetter,
+    result:
+      room.phase === 'ended'
+        ? { stats: metricValues(viewer.stats), awards: computeAwards(room.players.filter((p) => p.stats.rounds > 0))[viewer.id] ?? [] }
+        : null,
     nextPenaltyLetter: room.nextPenaltyLetter,
     winOrder: [...room.winOrder],
     settings: { ...room.settings },

@@ -59,7 +59,8 @@ export type Action =
   | { type: 'flipReveal'; position: number }
   | { type: 'rejoin' }
   | { type: 'nextRound' }
-  | { type: 'choosePenalty'; letter: string };
+  | { type: 'choosePenalty'; letter: string }
+  | { type: 'endGame' };
 
 export type PlayerStatus = 'active' | 'eliminated' | 'waitingRejoin';
 export type BoardState = 'playing' | 'won' | 'lost';
@@ -97,11 +98,39 @@ export interface Player {
   firstGuessLastRound: string | null;
   /** Rounds this Player has won (first to solve the word). */
   roundsWon: number;
+  /** Server only. Running totals behind the end-of-game stats and awards. */
+  stats: PlayerStats;
   /**
    * Server only. True when this Round's Revealed_Letters naturally contained E, so the
    * First_Guess grants a Flip_Reveal (Req 13.4, 13.5). Absent means false.
    */
   flipEligible?: boolean;
+}
+
+/** Running totals for one Player across the whole game. */
+export interface PlayerStats {
+  /** Guesses made. */
+  guesses: number;
+  /** Words ruled out by this Player's own guesses, summed over every guess. */
+  wordsEliminated: number;
+  /** Guesses that solved the word. */
+  wins: number;
+  /** Sum, over winning guesses, of the words still possible just before that guess. */
+  remainingAtWinTotal: number;
+  green: number;
+  yellow: number;
+  grey: number;
+  /** Tiles on finished boards whose letter was face up. */
+  faceUpTiles: number;
+  /** Rounds this Player took part in. */
+  rounds: number;
+}
+
+/** One line of the end-of-game stats. A null value means there is no data for it. */
+export interface StatLine {
+  key: string;
+  label: string;
+  value: number | null;
 }
 
 export interface Room {
@@ -170,4 +199,6 @@ export interface RoomView {
   turnSecondsLeft: number;
   /** True only for the eliminated viewer. */
   rejoinVisible: boolean;
+  /** Set once the Host ends the game: the viewer's own stats and awards. */
+  result: { stats: StatLine[]; awards: string[] } | null;
 }

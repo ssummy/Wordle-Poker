@@ -1,10 +1,11 @@
 import { addGuess, pickSecret } from '../shared/board';
 import type { Rng } from '../shared/board';
 import { maskGuess } from '../shared/mask';
+import { candidates } from '../shared/filter';
 import { conditionMet } from '../shared/moves';
 import { DEFAULT_REVEALED, nextRevealed } from '../shared/reveal';
 import { bankRemaining } from '../shared/timebank';
-import type { Action, ConditionalMove, MaskedTile, Player, Result, Room } from '../shared/types';
+import type { Action, ConditionalMove, MaskedTile, Pattern, Player, Result, Room } from '../shared/types';
 import { validateGuess } from '../shared/validate';
 import { INITIAL_BANK_SECONDS, SKIP_AFTER_MS } from './rooms';
 
@@ -120,9 +121,30 @@ function doGuess(
   return submitGuess(room, player, word, now, ctx);
 }
 
+/** How many answers are still possible given only these guesses. */
+function remainingCount(ctx: EngineContext, guesses: readonly { word: string; pattern: Pattern }[]): number {
+  return candidates(dictionaryArray(ctx.dictionary), {
+    guesses: guesses.map((g) => ({ word: g.word, pattern: g.pattern })),
+    eliminated: new Set<string>(),
+    known: [null, null, null, null, null],
+    presentNotAt: [],
+  }).length;
+}
+
 /** Ends the Round. The first Player to solve the word, if any, wins it. */
 function endRound(room: Room): void {
   room.phase = 'roundEnd';
+  // Fold this Round's boards into each participant's running stats.
+  for (const p of room.players) {
+    if (p.status !== 'active' && p.guesses.length === 0) continue;
+    p.stats.rounds += 1;
+    for (const g of p.guesses) {
+      g.pattern.forEach((color, i) => {
+        p.stats[color] += 1;
+        if (p.revealed.includes(g.word[i])) p.stats.faceUpTiles += 1;
+      });
+    }
+  }
   const winner = room.players.find((p) => p.id === room.winOrder[0]);
   if (winner) winner.roundsWon += 1;
 }
@@ -139,6 +161,15 @@ export function submitGuess(
   if (!result.ok) return result;
 
   const board = result.value;
+  // Stats: how many answers this guess ruled out, and how many were left when it won.
+  const before = remainingCount(ctx, player.guesses);
+  const after = remainingCount(ctx, board.guesses);
+  player.stats.guesses += 1;
+  player.stats.wordsEliminated += Math.max(0, before - after);
+  if (board.state === 'won') {
+    player.stats.wins += 1;
+    player.stats.remainingAtWinTotal += before;
+  }
   const isFirstGuess = player.guesses.length === 0;
   if (isFirstGuess) player.firstGuessLastRound = word;
   player.guesses = board.guesses;
@@ -311,6 +342,14 @@ function doChoosePenalty(room: Room, playerId: string, letter: unknown): Result<
   return { ok: true, value: room };
 }
 
+/** The Host ends the game after a Round instead of starting another. */
+function doEndGame(room: Room, playerId: string): Result<Room, EngineError> {
+  if (room.phase !== 'roundEnd') return fail('round_not_over', 'The Round has not ended');
+  if (room.hostId !== playerId) return fail('not_host', 'Only the Host can end the game');
+  room.phase = 'ended';
+  return { ok: true, value: room };
+}
+
 /** Req 18.15, 18.17. An Eliminated_Player waits to return at the next Round. */
 function doRejoin(room: Room, playerId: string): Result<Room, EngineError> {
   const player = room.players.find((p) => p.id === playerId);
@@ -391,6 +430,8 @@ export function applyAction(
         return doFlipReveal(copy, playerId, action.position);
       case 'rejoin':
         return doRejoin(copy, playerId);
+      case 'endGame':
+        return doEndGame(copy, playerId);
       case 'choosePenalty':
         return doChoosePenalty(copy, playerId, action.letter);
       case 'join':

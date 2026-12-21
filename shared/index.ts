@@ -10,3 +10,4 @@ export * from './reveal';
 export * from './timebank';
 export * from './validate';
 export * from './tree';
+export * from './stats';

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { emptyStats } from '../shared/stats';
 import type { Player, Result, Room } from '../shared/types';
 
 /** Req 8.7 */
@@ -116,6 +117,7 @@ export class RoomManager {
       conditionalMoves: [],
       firstGuessLastRound: null,
       roundsWon: 0,
+      stats: emptyStats(),
     };
     room.players.push(player);
     if (room.hostId === '') room.hostId = player.id;
