@@ -125,6 +125,9 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
   // The Penalty Card only matters for First_Guesses, so it goes away once every active Player has guessed.
   const penaltyVisible = inRound && view.players.some((p) => p.status === 'active' && p.board.length === 0);
 
+  // Face up letters shown belong to the player whose turn it is, or to you between turns.
+  const faceUpOwner = view.players.find((p) => p.id === view.activeId) ?? me ?? view.players[0];
+
   const message = localMessage ?? (isActive ? (error?.message ?? null) : null);
 
   return (
@@ -132,7 +135,7 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
       <section style={{ flex: 1, textAlign: 'center', position: 'relative', minWidth: 0 }}>
         {(inRound || view.phase === 'roundEnd') && (
           <div className="party-top-left">
-            <FaceUpLetters letters={view.you.revealed} players={view.players} penaltyLetter={penaltyVisible ? view.penaltyLetter : null} />
+            <FaceUpLetters ownerName={faceUpOwner.name} letters={faceUpOwner.revealed} players={view.players} penaltyLetter={penaltyVisible ? view.penaltyLetter : null} />
             {inRound && preceding && (
               <FlipRevealPicker
                 precedingName={preceding.name}

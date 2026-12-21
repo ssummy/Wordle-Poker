@@ -2,7 +2,9 @@ import { largestRemainderPercentages, type Pie, type RoomView } from '@wordle/sh
 import { LetterPie } from '../hud/LetterPie';
 
 export interface FaceUpLettersProps {
-  /** The viewer's own Revealed_Letters this Round. */
+  /** Name of the Player whose face-up letters are shown (the current Player). */
+  ownerName: string;
+  /** That Player's Revealed_Letters this Round. */
   letters: readonly string[];
   /** Every Player's board as the viewer sees it; tile letters are present only where face up. */
   players: RoomView['players'];
@@ -28,18 +30,20 @@ function FaceUpPie({ letter, players }: { letter: string; players: RoomView['pla
 }
 
 /** Panel of the viewer's face-up letters, each filled with a pie of how that letter has scored so far. */
-export function FaceUpLetters({ letters, players, penaltyLetter = null }: FaceUpLettersProps) {
+export function FaceUpLetters({ ownerName, letters, players, penaltyLetter = null }: FaceUpLettersProps) {
   const sorted = [...letters].sort();
   return (
     <section className="face-up-letters" aria-label="Face Up Letters" style={{ textAlign: 'left' }}>
-      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Face Up Letters</h3>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {sorted.length === 0 && <span style={{ opacity: 0.6 }}>none</span>}
-        {sorted.map((l) => (
-          <FaceUpPie key={l} letter={l} players={players} />
-        ))}
-      </div>
-      {penaltyLetter && (
+      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>{ownerName}&apos;s Face Up Letters</h3>
+      <details className="face-up-dropdown">
+        <summary>Letters ({sorted.length})</summary>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+          {sorted.length === 0 && <span style={{ opacity: 0.6 }}>none</span>}
+          {sorted.map((l) => (
+            <FaceUpPie key={l} letter={l} players={players} />
+          ))}
+        </div>
+      </details>      {penaltyLetter && (
         <div className="penalty-card" style={{ marginTop: 10 }}>
           <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Penalty Card!</h3>
           <span

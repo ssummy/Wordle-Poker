@@ -54,6 +54,7 @@ export function viewFor(room: Room, playerId: string, now: number): RoomView {
           tiles: maskGuess(g.word, g.pattern, revealed),
         })),
         boardState: p.boardState,
+        revealed: [...p.revealed],
       };
     }),
     activeId: active && active.status === 'active' ? active.id : null,

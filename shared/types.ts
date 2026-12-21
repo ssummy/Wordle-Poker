@@ -158,6 +158,8 @@ export interface RoomView {
     bankSeconds: number;
     /** Letters populated only per visibility rules. */
     board: { tiles: MaskedTile[] }[];
+    /** This Player's face-up letters this Round. Face-up cards are public. */
+    revealed: string[];
     boardState: Player['boardState'];
   }[];
   activeId: string | null;
