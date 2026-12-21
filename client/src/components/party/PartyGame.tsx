@@ -135,7 +135,7 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
       <section style={{ flex: 1, textAlign: 'center', position: 'relative', minWidth: 0 }}>
         {(inRound || view.phase === 'roundEnd') && (
           <div className="party-top-left">
-            <FaceUpLetters ownerName={faceUpOwner.name} letters={faceUpOwner.revealed} players={view.players} penaltyLetter={penaltyVisible ? view.penaltyLetter : null} />
+            <FaceUpLetters players={view.players} viewerId={view.you.id} ownerId={faceUpOwner.id} penaltyLetter={penaltyVisible ? view.penaltyLetter : null} />
             {inRound && preceding && (
               <FlipRevealPicker
                 precedingName={preceding.name}
@@ -151,6 +151,7 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
           onRejoin={() => dispatch({ type: 'rejoin' })}
           current={isActive ? current : ''}
           message={isActive ? message : null}
+          penaltyLetter={penaltyVisible ? view.penaltyLetter : null}
         />
         {error && !isActive && (
           <div role="alert" style={{ color: '#900', margin: '8px 0' }}>

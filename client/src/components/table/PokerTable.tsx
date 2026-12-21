@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RoomView } from '@wordle/shared';
 import { CenterBoard } from './CenterBoard';
 import { interpolate } from './interpolate';
@@ -12,6 +12,8 @@ export interface PokerTableProps {
   /** Row being typed by the viewer when it is their turn. */
   current?: string;
   message?: string | null;
+  /** The Penalty Card letter while it is active, otherwise null. */
+  penaltyLetter?: string | null;
 }
 
 /** Regular octagon as a percentage polygon. */
@@ -21,13 +23,21 @@ const OCTAGON = 'polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 2
 const EDGE_MIDS: [number, number][] = [[50, 0], [85.36, 14.64], [100, 50], [85.36, 85.36], [50, 100], [14.64, 85.36], [0, 50], [14.64, 14.64]];
 const SLOTS = EDGE_MIDS.map(([x, y]) => [50 + (x - 50) * 0.955, 50 + (y - 50) * 0.955] as const);
 
+/** Smallest gap, in pixels, left between the center board and a seat. */
+const SEAT_GAP = 4;
+/** The center board never shrinks below this fraction of its natural size. */
+const MIN_CENTER_SCALE = 0.3;
+
 /** Re-render interval for interpolation; well under the 1 second requirement (Req 18.8). */
 const TICK_MS = 250;
 
 /** Vertical poker table. Req 10.1-10.4, 10.6-10.10, 11.6, 18.6-18.8, 18.14, 18.15. */
-export function PokerTable({ view, onRejoin, current, message }: PokerTableProps) {
+export function PokerTable({ view, onRejoin, current, message, penaltyLetter = null }: PokerTableProps) {
   const receivedAt = useRef(performance.now());
   const [now, setNow] = useState(receivedAt.current);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const [centerScale, setCenterScale] = useState(1);
 
   // A new snapshot resets the interpolation base.
   useEffect(() => {
@@ -45,21 +55,50 @@ export function PokerTable({ view, onRejoin, current, message }: PokerTableProps
   const active = seats.find((p) => p.id === view.activeId) ?? null;
   const timerAtZero = active !== null && view.phase === 'inRound' && turnSecondsLeft <= 0;
   const waiting = view.you.status === 'waitingRejoin';
+  const faceUp = new Set(view.you.revealed);
 
   // Seats sit on different flat edges of the octagon, spread evenly. Two players land left and right.
   const n = seats.length;
   const slotOf = (i: number) => (2 + Math.round((i * 8) / Math.max(n, 1))) % 8;
 
+  // When the table gets small (zoomed in or a narrow window) the seats close in on the center board.
+  // Shrink the center board just enough that it touches the nearest seats without overlapping them.
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const center = centerRef.current;
+    if (!frame || !center) return;
+    if (getComputedStyle(center).position !== 'absolute') {
+      setCenterScale(1); // narrow screens stack the layout instead
+      return;
+    }
+    const size = frame.clientWidth;
+    const halfW = center.offsetWidth / 2;
+    const halfH = center.offsetHeight / 2;
+    let scale = 1;
+    frame.querySelectorAll<HTMLElement>('.table-seat').forEach((el, i) => {
+      const [x, y] = SLOTS[slotOf(i)];
+      const dx = Math.abs((x / 100) * size - size / 2);
+      const dy = Math.abs((y / 100) * size - size / 2);
+      // The boxes do not overlap once they are apart on either axis.
+      const fitX = (dx - el.offsetWidth / 2 - SEAT_GAP) / halfW;
+      const fitY = (dy - el.offsetHeight / 2 - SEAT_GAP) / halfH;
+      scale = Math.min(scale, Math.max(fitX, fitY));
+    });
+    const next = Math.max(MIN_CENTER_SCALE, Math.min(1, scale));
+    setCenterScale((prev) => (Math.abs(prev - next) > 0.002 ? next : prev));
+  });
+
   return (
     <div className="poker-table" data-testid="poker-table" style={{ width: '100%' }}>
       <div
+        ref={frameRef}
         className="table-frame"
         style={{
           position: 'relative',
-          width: 'min(calc(100% - 150px), 900px)',
+          width: 'min(calc(100% - 150px), 665px)',
           aspectRatio: '1 / 1',
           // Shifted up and left so the top-left panel sits just clear of the top-left seat.
-          margin: '90px 0 90px max(0px, calc(245px - 0.1623 * min(100% - 150px, 900px)))',
+          margin: '90px 0 90px max(0px, calc(245px - 0.1623 * min(100% - 150px, 665px)))',
         }}
       >
         <div
@@ -76,7 +115,7 @@ export function PokerTable({ view, onRejoin, current, message }: PokerTableProps
             <div
               key={p.id}
               className="table-seat"
-              style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)' }}
+              style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: 'max-content' }}
             >
               <Seat
                 player={p}
@@ -84,17 +123,20 @@ export function PokerTable({ view, onRejoin, current, message }: PokerTableProps
                 isYou={p.id === view.you.id}
                 bankSeconds={banks[p.id]}
                 bankCountingDown={timerAtZero}
+                faceUp={faceUp}
               />
             </div>
           );
         })}
         <div
+          ref={centerRef}
           className="table-center"
           style={{
             position: 'absolute',
             left: '50%',
             top: '50%',
-            transform: 'translate(-50%, -50%)',
+            width: 'max-content',
+            transform: `translate(-50%, -50%) scale(${centerScale})`,
             textAlign: 'center',
             color: '#fff',
           }}
@@ -117,7 +159,13 @@ export function PokerTable({ view, onRejoin, current, message }: PokerTableProps
               boxShadow: '0 0 0 3px #ffd54a, 0 0 22px rgba(255,213,74,0.55)',
             }}
           >
-            <CenterBoard player={active} current={current} message={message} />
+            <CenterBoard
+              player={active}
+              current={current}
+              message={message}
+              penaltyLetter={penaltyLetter}
+              faceUp={active?.id === view.you.id ? faceUp : undefined}
+            />
           </div>
         </div>
       </div>

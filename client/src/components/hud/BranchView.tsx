@@ -14,6 +14,8 @@ export interface NodeActions {
   removeEliminated: (id: string, letter: string) => void;
   /** True when the text is a word the game accepts as a guess. */
   isValidWord: (word: string) => boolean;
+  /** Latest word typed on the big board, used to pre-fill a scenario's word box. */
+  prefillWord: string | null;
   applyAdvanced: (id: string, entries: AdvancedEntry[], eliminated?: string[], addedColored?: BoardGuess[]) => string | null;
 }
 
@@ -27,6 +29,10 @@ export interface NodeViewProps {
 
 const NEXT: Record<Color, Color> = { grey: 'yellow', yellow: 'green', green: 'grey' };
 const GREEN_BTN = { background: '#538d4e', color: '#fff', border: '1px solid #538d4e' } as const;
+const SPOTLIGHT = {
+  border: '1px solid #538d4e',
+  boxShadow: '0 0 0 3px rgba(83,141,78,0.55), 0 0 12px 3px rgba(83,141,78,0.8)',
+} as const;
 const BG: Record<Color, string> = { grey: '#787c7e', yellow: '#c9b458', green: '#6aaa64' };
 
 function entriesOf(node: TreeNode): AdvancedEntry[] {
@@ -43,19 +49,27 @@ function entriesOf(node: TreeNode): AdvancedEntry[] {
  * child Branches shown alongside (Req 4.1, 4.6, 5.5, 5.6, 5.8, 6.1, 7.2).
  */
 export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
-  const [text, setText] = useState('');
+  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [branchPattern, setBranchPattern] = useState<Pattern>(['grey', 'grey', 'grey', 'grey', 'grey']);
   const [picking, setPicking] = useState(false);
+  // Once clicked, Next Guess! stays grey for the rest of this node's life.
+  const [nextClicked, setNextClicked] = useState(false);
 
+  // A scenario's word box starts with the latest board guess until the player types something else.
+  const prefill = kind === 'tree' && node.word === null ? actions.prefillWord : null;
+  const text = typed ?? prefill ?? '';
+
+  // Spotlight the word box on a node that still needs its word, until a valid word is typed.
+  const spotlight = node.word === null && !actions.isValidWord(text);
   const count = node.candidateSet.length;
   const wordPies = node.word ? pies(node.word, node.candidateSet) : null;
 
   const submitWord = () => {
     const err = actions.setWord(node.id, text);
     setError(err);
-    if (!err) setText('');
+    if (!err) setTyped('');
   };
 
   return (
@@ -77,14 +91,14 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
           aria-label="Word"
           placeholder={node.word ?? 'word'}
           value={text}
-          onChange={(e) => setText(e.target.value.toLowerCase().replace(/[^a-z]/g, ''))}
+          onChange={(e) => setTyped(e.target.value.toLowerCase().replace(/[^a-z]/g, ''))}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               submitWord();
             }
           }}
-          style={{ width: 80 }}
+          style={spotlight ? { width: 80, ...SPOTLIGHT } : { width: 80 }}
         />
         <button type="button" onClick={submitWord} style={actions.isValidWord(text) ? GREEN_BTN : undefined}>
           Set word
@@ -123,8 +137,21 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
 
       {node.word && (
         <div style={{ marginTop: 6 }}>
-          {picking ? (
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => {
+              // Pre-color the tiles from what Set word filled in; unknown letters start grey.
+              if (node.auto) setBranchPattern(node.auto.colors.map((c) => c ?? 'grey') as Pattern);
+              setPicking(true);
+              setNextClicked(true);
+            }}
+            // Green until it has been clicked, then grey like the other buttons.
+            style={nextClicked ? undefined : GREEN_BTN}
+          >
+            Next Guess!
+          </button>
+          {picking && (
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 6 }}>
               {branchPattern.map((c, i) => (
                 <button
                   key={i}
@@ -151,14 +178,16 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
               >
                 Next!
               </button>
-              <button type="button" onClick={() => setPicking(false)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPicking(false);
+                  setNextClicked(false); // Cancel puts Next Guess! back to green
+                }}
+              >
                 Cancel
               </button>
             </div>
-          ) : (
-            <button type="button" onClick={() => setPicking(true)} style={GREEN_BTN}>
-              Next Guess!
-            </button>
           )}
         </div>
       )}
@@ -166,6 +195,7 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
       {showAdvanced && (
         <AdvancedDialog
           initial={entriesOf(node)}
+          guessed={node.auto ? [{ word: node.auto.word, pattern: node.auto.colors }] : []}
           colored={node.colored}
           eliminated={node.constraints.eliminated}
           onCancel={() => setShowAdvanced(false)}

@@ -1,6 +1,6 @@
 // Tree model for the Practice_HUD (Req 5, 6, 7). All operations are pure and immutable:
 // they return a new forest and leave unaffected nodes as the same object references.
-import type { Constraints, Pattern, Result } from './types';
+import type { Color, Constraints, Pattern, Result } from './types';
 import { candidates } from './filter';
 import { validateGuess } from './validate';
 
@@ -14,6 +14,16 @@ export interface TreeNode {
   branches: TreeNode[];
   /** Guesses whose colors the player chose by hand (New Guess?), inherited by sub-branches. */
   colored?: BoardGuess[];
+  /** What Set word filled in from known guesses. null colors mean nothing is known about that letter. */
+  auto?: AutoFill;
+}
+
+export interface AutoFill {
+  word: string;
+  colors: (Color | null)[];
+  eliminated: string[];
+  known: (string | null)[];
+  presentNotAt: { letter: string; position: number }[];
 }
 
 /** A forest is the list of root Trees shown in the HUD. */
@@ -89,7 +99,7 @@ export function createTree(
 ): TreeNode {
   const constraints: Constraints = {
     guesses: boardGuesses.map((g) => ({ word: g.word, pattern: [...g.pattern] as Pattern })),
-    eliminated: deriveEliminated(boardGuesses),
+    eliminated: new Set<string>(), // filled in from the guesses when the player presses Set word
     known: [null, null, null, null, null],
     presentNotAt: [],
   };
@@ -139,11 +149,11 @@ function containsId(forest: Forest, id: string): boolean {
 }
 
 /** Adds a guess to the node's constraints, adding newly absent (all-grey) letters as eliminated. */
-function withGuess(c: Constraints, guess: BoardGuess): Constraints {
+function withGuess(c: Constraints, guess: BoardGuess, autoEliminate = true): Constraints {
   const next = cloneConstraints(c);
   const before = deriveEliminated(c.guesses);
   next.guesses.push({ word: guess.word, pattern: [...guess.pattern] as Pattern });
-  for (const ch of deriveEliminated(next.guesses)) {
+  for (const ch of autoEliminate ? deriveEliminated(next.guesses) : []) {
     if (!before.has(ch) && !next.known.includes(ch)) next.eliminated.add(ch);
   }
   return next;
@@ -153,7 +163,7 @@ function withGuess(c: Constraints, guess: BoardGuess): Constraints {
 export function addBoardGuessToAll(dictionary: string[], forest: Forest, guess: BoardGuess): Forest {
   const walk = (nodes: TreeNode[], base: string[]): TreeNode[] =>
     nodes.map((n) => {
-      const constraints = withGuess(n.constraints, guess);
+      const constraints = withGuess(n.constraints, guess, n.word !== null);
       const candidateSet = candidates(base, constraints);
       return { ...n, constraints, candidateSet, branches: walk(n.branches, candidateSet) };
     });
@@ -170,6 +180,56 @@ export function addTree(
   return [...forest, createTree(dictionary, boardGuesses, id)];
 }
 
+/** Colors this word's letters can be given from what the guesses already show. null means unknown. */
+function autofillColors(word: string, guesses: readonly BoardGuess[]): (Color | null)[] {
+  const exact = [...guesses].reverse().find((g) => g.word === word);
+  if (exact) return [...exact.pattern];
+  const eliminated = deriveEliminated(guesses);
+  const present = new Set<string>();
+  for (const g of guesses) [...g.word].forEach((ch, i) => g.pattern[i] !== 'grey' && present.add(ch));
+  return [...word].map((ch, i) => {
+    if (guesses.some((g) => g.word[i] === ch && g.pattern[i] === 'green')) return 'green';
+    if (eliminated.has(ch)) return 'grey';
+    if (present.has(ch)) return 'yellow';
+    return null;
+  });
+}
+
+/** Sets the node's word and fills eliminated letters and known positions from its letters. */
+function applyAutofill(n: TreeNode, word: string): TreeNode {
+  const c = cloneConstraints(n.constraints);
+  const prev = n.auto;
+  if (prev) {
+    // Undo what the previous word filled in, so a replaced word does not leave stale entries.
+    for (const l of prev.eliminated) c.eliminated.delete(l);
+    prev.known.forEach((l, i) => {
+      if (l && c.known[i] === l) c.known[i] = null;
+    });
+    c.presentNotAt = c.presentNotAt.filter(
+      (p) => !prev.presentNotAt.some((q) => q.letter === p.letter && q.position === p.position),
+    );
+  }
+  const colors = autofillColors(word, c.guesses);
+  const auto: AutoFill = { word, colors, eliminated: [], known: [null, null, null, null, null], presentNotAt: [] };
+  [...word].forEach((ch, i) => {
+    if (colors[i] === 'green' && c.known[i] === null) {
+      c.known[i] = ch;
+      auto.known[i] = ch;
+    } else if (colors[i] === 'yellow' && !c.presentNotAt.some((p) => p.letter === ch && p.position === i)) {
+      c.presentNotAt.push({ letter: ch, position: i });
+      auto.presentNotAt.push({ letter: ch, position: i });
+    }
+  });
+  for (const ch of new Set(word)) {
+    const allGrey = [...word].every((w, i) => w !== ch || colors[i] === 'grey');
+    if (allGrey && !c.known.includes(ch) && !c.eliminated.has(ch)) {
+      c.eliminated.add(ch);
+      auto.eliminated.push(ch);
+    }
+  }
+  return { ...n, word, constraints: c, auto };
+}
+
 /** Sets the typed word of a node, accepted only if in the dictionary. Req 5.6. */
 export function setNodeWord(
   dictionary: string[],
@@ -181,15 +241,8 @@ export function setNodeWord(
   if (!findNode(forest, id)) return fail('not_found', 'node not found');
   const v = validateGuess(word.toLowerCase(), allowed);
   if (!v.ok) return v;
-  return { ok: true, value: forest.map((n) => setWordIn(n, id, v.value)) };
+  return { ok: true, value: editNode(dictionary, forest, id, (n) => applyAutofill(n, v.value)) };
 }
-
-function setWordIn(n: TreeNode, id: string, word: string): TreeNode {
-  if (n.id === id) return { ...n, word };
-  if (!containsId(n.branches, id)) return n;
-  return { ...n, branches: n.branches.map((b) => setWordIn(b, id, word)) };
-}
-
 /**
  * Adds a Branch under `parentId`, using a hypothetical color pattern for the parent's word.
  * The Branch copies the parent's constraints and adds that guess. Req 5.5.

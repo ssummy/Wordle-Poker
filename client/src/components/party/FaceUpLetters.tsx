@@ -1,18 +1,22 @@
+import { useEffect, useRef, useState } from 'react';
 import { largestRemainderPercentages, type Pie, type RoomView } from '@wordle/shared';
 import { LetterPie } from '../hud/LetterPie';
 
 export interface FaceUpLettersProps {
-  /** Name of the Player whose face-up letters are shown (the current Player). */
-  ownerName: string;
-  /** That Player's Revealed_Letters this Round. */
-  letters: readonly string[];
-  /** Every Player's board as the viewer sees it; tile letters are present only where face up. */
+  /** Every Player's board and face-up letters as the viewer sees them. */
   players: RoomView['players'];
+  /** The viewing Player, labelled "(you)" in the list. */
+  viewerId: string;
+  /** Whose letters show by default: the Player whose turn it is. */
+  ownerId: string;
   /** This Round's Penalty Card letter. Null in Round 1, when no flips apply. */
   penaltyLetter?: string | null;
 }
 
-/** Colors this letter has received on every tile the viewer can see. White (no counts) means unused. */
+/** Row width in pixels. It runs right to just above the top-left Player's mini board. The pies shrink if needed so every letter fits on one line. */
+const PANEL_WIDTH = 300;
+
+/** Colors this letter has received on every tile the viewer can see. No counts means unused. */
 function pieFor(letter: string, players: RoomView['players']): Pie {
   const counts = { grey: 0, yellow: 0, green: 0 };
   for (const p of players) {
@@ -25,29 +29,105 @@ function pieFor(letter: string, players: RoomView['players']): Pie {
   return { grey, yellow, green, counts };
 }
 
-function FaceUpPie({ letter, players }: { letter: string; players: RoomView['players'] }) {
-  return <LetterPie letter={letter} pie={pieFor(letter, players)} unit="tiles" emptyFill="#ffffff" />;
-}
+/**
+ * A Player's face-up letters as small pies on one line. The arrow beside the name opens a list of
+ * Players to look at instead; by default the panel follows whoever's turn it is.
+ */
+export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null }: FaceUpLettersProps) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLElement>(null);
 
-/** Panel of the viewer's face-up letters, each filled with a pie of how that letter has scored so far. */
-export function FaceUpLetters({ ownerName, letters, players, penaltyLetter = null }: FaceUpLettersProps) {
-  const sorted = [...letters].sort();
+  // Close the list when clicking elsewhere or pressing Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const owner = players.find((p) => p.id === pickedId) ?? players.find((p) => p.id === ownerId) ?? players[0];
+  if (!owner) return null;
+  const letters = [...owner.revealed].sort();
+  const gap = 3;
+  const size = Math.max(16, Math.min(30, Math.floor((PANEL_WIDTH - gap * Math.max(letters.length - 1, 0)) / Math.max(letters.length, 1))));
+
   return (
-    <section className="face-up-letters" aria-label="Face Up Letters" style={{ textAlign: 'left' }}>
-      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>{ownerName}&apos;s Face Up Letters</h3>
-      <details className="face-up-dropdown">
-        <summary>Letters ({sorted.length})</summary>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-          {sorted.length === 0 && <span style={{ opacity: 0.6 }}>none</span>}
-          {sorted.map((l) => (
-            <FaceUpPie key={l} letter={l} players={players} />
+    <section ref={rootRef} className="face-up-letters" aria-label="Face Up Letters" style={{ textAlign: 'left', position: 'relative' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+        <button
+          type="button"
+          aria-label="Choose a player"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          style={{ padding: '0 6px', lineHeight: '22px', flexShrink: 0 }}
+        >
+          {open ? '▴' : '▾'}
+        </button>
+        <h3 style={{ margin: 0, fontSize: 14, lineHeight: '22px' }}>{owner.name}&apos;s Face Up Letters</h3>
+      </div>
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="Players"
+          style={{
+            position: 'absolute',
+            top: 28,
+            left: 0,
+            zIndex: 20,
+            margin: 0,
+            padding: 4,
+            listStyle: 'none',
+            minWidth: 150,
+            background: 'var(--dialog-bg, #2d2d30)',
+            border: '1px solid var(--border, #888)',
+            borderRadius: 6,
+            boxShadow: '0 4px 12px rgba(0,0,0,.5)',
+          }}
+        >
+          {pickedId !== null && (
+            <li role="option" aria-selected={false}>
+              <button type="button" style={{ width: '100%', textAlign: 'left' }} onClick={() => { setPickedId(null); setOpen(false); }}>
+                Follow current turn
+              </button>
+            </li>
+          )}
+          {players.map((p) => (
+            <li key={p.id} role="option" aria-selected={p.id === owner.id}>
+              <button
+                type="button"
+                style={{ width: '100%', textAlign: 'left', fontWeight: p.id === owner.id ? 700 : 400 }}
+                onClick={() => {
+                  setPickedId(p.id === ownerId ? null : p.id);
+                  setOpen(false);
+                }}
+              >
+                {p.name}
+                {p.id === viewerId ? ' (you)' : ''}
+              </button>
+            </li>
           ))}
-        </div>
-      </details>      {penaltyLetter && (
+        </ul>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'nowrap', gap, marginTop: 6 }}>
+        {letters.length === 0 && <span style={{ opacity: 0.6 }}>none</span>}
+        {letters.map((l) => (
+          <LetterPie key={l} letter={l} pie={pieFor(l, players)} unit="tiles" emptyFill="#ffffff" size={size} />
+        ))}
+      </div>
+      {penaltyLetter && (
         <div className="penalty-card" style={{ marginTop: 10 }}>
           <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Penalty Card!</h3>
           <span
-            aria-label={"Penalty card " + penaltyLetter.toUpperCase()}
+            aria-label={'Penalty card ' + penaltyLetter.toUpperCase()}
             style={{
               width: 36,
               height: 44,

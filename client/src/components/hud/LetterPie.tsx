@@ -2,13 +2,12 @@ import { useState } from 'react';
 import type { Pie } from '@wordle/shared';
 
 const COLORS = { grey: '#787c7e', yellow: '#c9b458', green: '#6aaa64' } as const;
-const SIZE = 44;
-const R = SIZE / 2;
+const DEFAULT_SIZE = 44;
 
 type Seg = 'grey' | 'yellow' | 'green';
 const ORDER: Seg[] = ['green', 'yellow', 'grey'];
 
-function arcPath(start: number, end: number): string {
+function arcPath(start: number, end: number, R: number): string {
   // angles in turns (0..1), starting at 12 o'clock, clockwise
   const a0 = start * 2 * Math.PI - Math.PI / 2;
   const a1 = end * 2 * Math.PI - Math.PI / 2;
@@ -27,10 +26,14 @@ export interface LetterPieProps {
   unit?: string;
   /** When set and there are no counts, the pie is filled with this color instead of left empty. */
   emptyFill?: string;
+  /** Diameter in pixels. Defaults to 44. */
+  size?: number;
 }
 
 /** SVG pie behind a letter. Hover or focus shows counts and percentages (Req 4.1, 4.8). */
-export function LetterPie({ letter, pie, unit = 'words', emptyFill }: LetterPieProps) {
+export function LetterPie({ letter, pie, unit = 'words', emptyFill, size = DEFAULT_SIZE }: LetterPieProps) {
+  const SIZE = size;
+  const R = SIZE / 2;
   const [open, setOpen] = useState(false);
   const total = pie.counts.grey + pie.counts.yellow + pie.counts.green;
   const label = ORDER.map((s) => `${s}: ${pie.counts[s]} ${unit}, ${pie[s]}%`).join('; ');
@@ -61,7 +64,7 @@ export function LetterPie({ letter, pie, unit = 'words', emptyFill }: LetterPieP
           x.frac >= 1 ? (
             <circle key={x.s} cx={R} cy={R} r={R} fill={COLORS[x.s]} data-segment={x.s} />
           ) : (
-            <path key={x.s} d={arcPath(x.start, x.end)} fill={COLORS[x.s]} data-segment={x.s} />
+            <path key={x.s} d={arcPath(x.start, x.end, R)} fill={COLORS[x.s]} data-segment={x.s} />
           ),
         )}
       </svg>
@@ -74,6 +77,7 @@ export function LetterPie({ letter, pie, unit = 'words', emptyFill }: LetterPieP
           alignItems: 'center',
           justifyContent: 'center',
           fontWeight: 700,
+          fontSize: SIZE < 36 ? Math.round(SIZE * 0.5) : undefined,
           color: total === 0 && emptyFill ? '#1a1a1b' : '#fff',
           textShadow: total === 0 && emptyFill ? 'none' : '0 0 3px #000',
         }}

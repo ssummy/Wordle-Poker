@@ -9,10 +9,14 @@ import {
 
 const TILE_BG: Record<Color, string> = { grey: '#787c7e', yellow: '#c9b458', green: '#6aaa64' };
 const NEXT: Record<Color, Color> = { grey: 'yellow', yellow: 'green', green: 'grey' };
+/** A row in the colors list. A null color means nothing is known about that letter. */
+type Row = { word: string; pattern: readonly (Color | null)[] };
 const EMPTY5 = ['', '', '', '', ''];
 
 export interface AdvancedDialogProps {
   initial: readonly AdvancedEntry[];
+  /** Every guess this node already applies (board guesses and hand-colored ones), shown read-only first. */
+  guessed?: readonly Row[];
   /** Guesses whose colors the player picked by hand; shown read-only. */
   colored?: readonly BoardGuess[];
   /** The node's current Eliminated_Letters; the dialog edits a draft copy. */
@@ -42,7 +46,7 @@ const tileStyle = (bg: string): React.CSSProperties => ({
  * Green becomes a known position, yellow becomes present-not-at, grey eliminates the letter.
  * Eliminated letters can be added and removed. Edits live in draft state, so cancel discards them.
  */
-export function AdvancedDialog({ initial, colored = [], eliminated, onConfirm, onCancel }: AdvancedDialogProps) {
+export function AdvancedDialog({ initial, guessed = [], colored = [], eliminated, onConfirm, onCancel }: AdvancedDialogProps) {
   const [entries, setEntries] = useState<AdvancedEntry[]>(() => initial.map((e) => ({ ...e })));
   const [elim, setElim] = useState<string[]>(() => [...(eliminated ?? [])].sort());
   const [elimText, setElimText] = useState('');
@@ -55,7 +59,10 @@ export function AdvancedDialog({ initial, colored = [], eliminated, onConfirm, o
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   const anyLetters = squares.some((s) => s !== '');
-  const allColored: BoardGuess[] = [...colored, ...added];
+  // Guessed rows first, then hand-colored rows not already among them, then rows added in this dialog.
+  const key = (g: Row) => g.word + '|' + g.pattern.join(',');
+  const seen = new Set(guessed.map(key));
+  const allColored: Row[] = [...guessed, ...colored.filter((g) => !seen.has(key(g))), ...added];
 
   const addElim = () => {
     const letters = normalizeLetters(elimText);
@@ -167,7 +174,13 @@ export function AdvancedDialog({ initial, colored = [], eliminated, onConfirm, o
                     ch === ' ' ? (
                       <span key={j} style={{ ...tileStyle('transparent'), border: '2px solid var(--border, #888)', boxSizing: 'border-box' }} />
                     ) : (
-                      <span key={j} title={g.pattern[j]} style={tileStyle(TILE_BG[g.pattern[j]])}>
+                      <span key={j} title={g.pattern[j] ?? 'unknown'}
+                        style={
+                          g.pattern[j]
+                            ? tileStyle(TILE_BG[g.pattern[j] as Color])
+                            : { ...tileStyle('transparent'), color: 'inherit', border: '2px solid var(--border, #888)', boxSizing: 'border-box' }
+                        }
+                      >
                         {ch}
                       </span>
                     ),

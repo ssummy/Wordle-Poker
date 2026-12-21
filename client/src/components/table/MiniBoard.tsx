@@ -4,10 +4,12 @@ const BG: Record<Color, string> = { green: '#538d4e', yellow: '#b59f3b', grey: '
 
 export interface MiniBoardProps {
   rows: { tiles: MaskedTile[] }[];
+  /** The viewer's own face-up letters; matching tiles get a dotted outline. Only set on the viewer's own board. */
+  faceUp?: ReadonlySet<string>;
 }
 
 /** Small 6 by 5 grid showing Tile_Colors, with the letter on tiles that are face up. Req 10.4. */
-export function MiniBoard({ rows }: MiniBoardProps) {
+export function MiniBoard({ rows, faceUp }: MiniBoardProps) {
   return (
     <div className="mini-board" role="img" aria-label={`${rows.length} guesses`} style={{ display: 'grid', gap: 2 }}>
       {Array.from({ length: 6 }, (_, r) => (
@@ -34,6 +36,7 @@ export function MiniBoard({ rows }: MiniBoardProps) {
                   textTransform: 'uppercase',
                   background: color ? BG[color] : 'transparent',
                   border: color ? 'none' : '1px solid #8fb89a',
+                  ...(tile?.letter && faceUp?.has(tile.letter) ? { outline: '1px dotted #fff', outlineOffset: -3 } : null),
                 }}
               >
                 {tile?.letter ?? ''}

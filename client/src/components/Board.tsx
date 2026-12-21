@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { BoardState, Color, Pattern } from '@wordle/shared';
 
 export const ROWS = 6;
@@ -18,6 +19,10 @@ export interface BoardProps {
   secret?: string;
   /** Transient error such as "too short" or "not in word list". Req 2.3, 2.4. */
   message?: string | null;
+  /** Letters that are face up to the other players. Matching submitted tiles get a dotted outline. */
+  faceUp?: ReadonlySet<string>;
+  /** Shown just to the right of the first row without changing the board's size or centering. */
+  firstRowAccessory?: ReactNode;
 }
 
 const COLOR_CLASS: Record<Color, string> = {
@@ -43,7 +48,7 @@ const tileStyle = (color: Color | null): React.CSSProperties => ({
 });
 
 /** 6 by 5 Wordle grid with message and result display. Req 2.1, 2.3, 2.4, 2.5, 2.6. */
-export function Board({ guesses, current, state, secret, message }: BoardProps) {
+export function Board({ guesses, current, state, secret, message, faceUp, firstRowAccessory }: BoardProps) {
   const rows: { letters: string; pattern: Pattern | null }[] = [];
   for (let r = 0; r < ROWS; r++) {
     if (r < guesses.length) rows.push({ letters: guesses[r].word, pattern: guesses[r].pattern });
@@ -55,7 +60,12 @@ export function Board({ guesses, current, state, secret, message }: BoardProps) 
     <div className="board-wrap" style={{ display: 'inline-block', textAlign: 'center' }}>
       <div className="board" role="grid" aria-label="Wordle board" style={{ display: 'grid', gap: 5 }}>
         {rows.map((row, r) => (
-          <div key={r} role="row" className="board-row" style={{ display: 'flex', gap: 5 }}>
+          <div
+            key={r}
+            role="row"
+            className="board-row"
+            style={{ display: 'flex', gap: 5, position: r === 0 ? 'relative' : undefined }}
+          >
             {Array.from({ length: COLS }, (_, c) => {
               const color = row.pattern ? row.pattern[c] : null;
               return (
@@ -64,12 +74,21 @@ export function Board({ guesses, current, state, secret, message }: BoardProps) 
                   role="gridcell"
                   className={`tile ${color ? COLOR_CLASS[color] : ''}`}
                   data-color={color ?? undefined}
-                  style={tileStyle(color)}
+                  style={{
+                    ...tileStyle(color),
+                    ...(color && faceUp?.has((row.letters[c] ?? '').toLowerCase())
+                      ? { outline: '2px dotted #fff', outlineOffset: -6 }
+                      : null),
+                  }}
+                  title={color && faceUp?.has((row.letters[c] ?? '').toLowerCase()) ? 'Face up: visible to other players' : undefined}
                 >
                   {row.letters[c] ?? ''}
                 </div>
               );
             })}
+            {r === 0 && firstRowAccessory && (
+              <div style={{ position: 'absolute', left: '100%', top: 0, marginLeft: 10 }}>{firstRowAccessory}</div>
+            )}
           </div>
         ))}
       </div>

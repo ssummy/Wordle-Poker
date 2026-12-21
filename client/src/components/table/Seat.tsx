@@ -11,10 +11,12 @@ export interface SeatProps {
   bankSeconds: number;
   /** True while the active Player's Turn_Timer is at zero (Req 18.7). */
   bankCountingDown: boolean;
+  /** The viewer's face-up letters, passed only for the viewer's own Seat. */
+  faceUp?: ReadonlySet<string>;
 }
 
 /** One Player's Seat. Req 10.3, 10.4, 10.7, 10.9, 10.10, 18.6, 18.7. */
-export function Seat({ player, active, isYou, bankSeconds, bankCountingDown }: SeatProps) {
+export function Seat({ player, active, isYou, bankSeconds, bankCountingDown, faceUp }: SeatProps) {
   const eliminated = player.status !== 'active';
   const highlight = active && bankCountingDown;
   return (
@@ -39,7 +41,7 @@ export function Seat({ player, active, isYou, bankSeconds, bankCountingDown }: S
         {player.name}
         {isYou ? ' (you)' : ''}
       </div>
-      <MiniBoard rows={player.board} />
+      <MiniBoard rows={player.board} faceUp={isYou ? faceUp : undefined} />
       <div
         className={`seat-bank${highlight ? ' bank-countdown' : ''}`}
         aria-label="Time bank"

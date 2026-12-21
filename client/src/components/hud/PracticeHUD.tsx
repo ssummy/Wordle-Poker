@@ -28,6 +28,7 @@ export interface PracticeHUDProps {
 export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses }: PracticeHUDProps) {
   const actions = useMemo<NodeActions>(
     () => ({
+      prefillWord: boardGuesses.length > 0 ? boardGuesses[boardGuesses.length - 1].word : null,
       isValidWord: (word) => word.length === 5 && (allowed ? allowed.has(word) : dictionary.includes(word)),
       setWord: (id, word) => {
         const r = setNodeWord(dictionary, forest, id, word, allowed ?? dictionary);
@@ -56,7 +57,7 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
         return null;
       },
     }),
-    [dictionary, allowed, forest, onChange],
+    [dictionary, allowed, forest, onChange, boardGuesses],
   );
 
   return (
