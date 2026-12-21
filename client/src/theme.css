@@ -1,0 +1,128 @@
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #121213;
+  --fg: #f2f2f3;
+  --panel: #1e1e20;
+  --dialog-bg: #2d2d30;
+  --border: #565758;
+  --accent: #538d4e;
+  --error-bg: #4a1c1c;
+  --error-fg: #ffb3b3;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1a1a1b;
+  --panel: #f3f3f4;
+  --dialog-bg: #ffffff;
+  --border: #888888;
+  --accent: #538d4e;
+  --error-bg: #fdd;
+  --error-fg: #900;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+button,
+input,
+select,
+textarea {
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+}
+button:disabled {
+  opacity: 0.5;
+}
+dialog,
+[role='dialog'] {
+  color: var(--fg);
+}
+a {
+  color: #7fb3ff;
+}
+.theme-toggle {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 1000;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+
+/* Phones and narrow windows: stack the board and keyboard above the HUD. */
+@media (max-width: 800px) {
+  .solo-screen,
+  .party-game {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 16px !important;
+    padding: 8px !important;
+  }
+  .practice-hud {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* Poker table on narrow screens: drop the octagon and stack seats above the center board. */
+@media (max-width: 800px) {
+  .table-frame {
+    aspect-ratio: auto !important;
+    margin: 0 auto !important;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+  .table-frame-bg {
+    clip-path: none !important;
+    border-radius: 20px;
+  }
+  .table-felt {
+    inset: 8px !important;
+    clip-path: none !important;
+    border-radius: 14px;
+  }
+  .table-seat,
+  .table-center {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    z-index: 1;
+  }
+  .table-center {
+    flex-basis: 100%;
+    order: 2;
+  }
+}
+/* Face Up Letters and Penalty Card sit in the top-left corner, beside the top-left seat. */
+@media (min-width: 801px) {
+  .party-top-left {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 170px;
+    text-align: left;
+    z-index: 5;
+  }
+}
+@media (max-width: 800px) {
+  .party-top-left {
+    text-align: left;
+    margin-bottom: 12px;
+  }
+}
