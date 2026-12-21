@@ -95,6 +95,8 @@ export interface Player {
   conditionalMoves: ConditionalMove[];
   /** This Player's own First_Guess in the Round that just ended or is in progress (Req 13.2). */
   firstGuessLastRound: string | null;
+  /** Rounds this Player has won (first to solve the word). */
+  roundsWon: number;
   /**
    * Server only. True when this Round's Revealed_Letters naturally contained E, so the
    * First_Guess grants a Flip_Reveal (Req 13.4, 13.5). Absent means false.
@@ -161,6 +163,8 @@ export interface RoomView {
     /** This Player's face-up letters this Round. Face-up cards are public. */
     revealed: string[];
     boardState: Player['boardState'];
+    /** Rounds this Player has won, shown as poker chips. */
+    roundsWon: number;
   }[];
   activeId: string | null;
   turnSecondsLeft: number;

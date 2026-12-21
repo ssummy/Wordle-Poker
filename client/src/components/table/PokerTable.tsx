@@ -111,11 +111,14 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
         />
         {seats.map((p, i) => {
           const [x, y] = SLOTS[slotOf(i)];
+          // Direction from this seat toward the center, scaled so its larger component is 1.
+          const away = Math.max(Math.abs(50 - x), Math.abs(50 - y)) || 1;
+          const chipDir = { '--chip-x': (50 - x) / away, '--chip-y': (50 - y) / away };
           return (
             <div
               key={p.id}
               className="table-seat"
-              style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: 'max-content' }}
+              style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: 'max-content', ...chipDir } as React.CSSProperties}
             >
               <Seat
                 player={p}

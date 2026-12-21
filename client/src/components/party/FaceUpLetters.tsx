@@ -55,7 +55,7 @@ export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null
 
   const owner = players.find((p) => p.id === pickedId) ?? players.find((p) => p.id === ownerId) ?? players[0];
   if (!owner) return null;
-  const letters = [...owner.revealed].sort();
+  const letters = [...owner.revealed]; // kept in the order they were played
   const gap = 3;
   const size = Math.max(16, Math.min(30, Math.floor((PANEL_WIDTH - gap * Math.max(letters.length - 1, 0)) / Math.max(letters.length, 1))));
 

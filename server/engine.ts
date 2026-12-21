@@ -120,6 +120,13 @@ function doGuess(
   return submitGuess(room, player, word, now, ctx);
 }
 
+/** Ends the Round. The first Player to solve the word, if any, wins it. */
+function endRound(room: Room): void {
+  room.phase = 'roundEnd';
+  const winner = room.players.find((p) => p.id === room.winOrder[0]);
+  if (winner) winner.roundsWon += 1;
+}
+
 /** Applies a Guess for the Active_Player and advances the turn. */
 export function submitGuess(
   room: Room,
@@ -156,7 +163,7 @@ export function submitGuess(
   // The Round ends when the second Player solves the word. That Player picks the next Penalty Card.
   if (board.state === 'won') room.winOrder.push(player.id);
   if (room.winOrder.length >= 2) {
-    room.phase = 'roundEnd';
+    endRound(room);
     return { ok: true, value: room };
   }
   advanceTurn(room, now, ctx);
@@ -170,7 +177,7 @@ export function advanceTurn(room: Room, now: number, ctx: EngineContext): void {
   let next = nextActiveIndex(room, room.activeIndex, now, true);
   if (next === -1) next = nextActiveIndex(room, room.activeIndex);
   if (next === -1) {
-    room.phase = 'roundEnd';
+    endRound(room);
     return;
   }
   room.activeIndex = next;

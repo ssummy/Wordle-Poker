@@ -96,6 +96,10 @@ a {
     clip-path: none !important;
     border-radius: 14px;
   }
+  .table-seat {
+    --chip-x: 0 !important;
+    --chip-y: 1 !important;
+  }
   .table-seat,
   .table-center {
     position: relative !important;

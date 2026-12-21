@@ -115,6 +115,7 @@ export class RoomManager {
       preMove: null,
       conditionalMoves: [],
       firstGuessLastRound: null,
+      roundsWon: 0,
     };
     room.players.push(player);
     if (room.hostId === '') room.hostId = player.id;

@@ -170,6 +170,20 @@ describe('Round end and the second-place Penalty Card choice', () => {
     expect(room.winOrder).toEqual([]);
   });
 
+  it('awards a round win to the first Player to solve the word, and keeps counting', () => {
+    let room = setup(2);
+    const [a, b] = room.players;
+    room = act(room, a.id, { type: 'guess', word: 'crane' });
+    room = act(room, b.id, { type: 'guess', word: 'crane' });
+    expect(room.phase).toBe('roundEnd');
+    expect(room.players[0].roundsWon).toBe(1);
+    expect(room.players[1].roundsWon).toBe(0);
+    room = act(room, room.hostId, { type: 'nextRound' });
+    const secret = room.players[0].secretWord;
+    room = act(room, a.id, { type: 'guess', word: secret });
+    room = act(room, b.id, { type: 'guess', word: secret });
+    expect(room.players[0].roundsWon).toBe(2);
+  });
   it('uses E when the second-place Player does not choose', () => {
     let room = setup(2);
     room = act(room, room.players[0].id, { type: 'guess', word: 'crane' });

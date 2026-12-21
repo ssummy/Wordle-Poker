@@ -1,5 +1,5 @@
 /** Revealed_Letters for every Player in Round 1 only (Req 13.1). */
-export const DEFAULT_REVEALED: readonly string[] = ['r', 'l', 's', 't', 'n', 'e'];
+export const DEFAULT_REVEALED: readonly string[] = ['r', 's', 't', 'l', 'n', 'e'];
 
 /**
  * Computes a Player's Revealed_Letters for a later Round from their own previous First_Guess only.

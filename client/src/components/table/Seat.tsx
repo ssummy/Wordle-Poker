@@ -1,6 +1,7 @@
 import { formatBank } from '@wordle/shared';
 import type { RoomView } from '@wordle/shared';
 import { MiniBoard } from './MiniBoard';
+import { PokerChip } from './PokerChip';
 import { Spotlight } from './Spotlight';
 
 export interface SeatProps {
@@ -42,6 +43,21 @@ export function Seat({ player, active, isYou, bankSeconds, bankCountingDown, fac
         {isYou ? ' (you)' : ''}
       </div>
       <MiniBoard rows={player.board} faceUp={isYou ? faceUp : undefined} />
+      {player.roundsWon > 0 && (
+        // Sits behind the seat, with about half of it peeking out.
+        // --chip-x and --chip-y point from the seat toward the table center, where the green felt is.
+        <span
+          style={{
+            position: 'absolute',
+            left: 'calc(50% + var(--chip-x, 0) * 46% - 24px)',
+            top: 'calc(50% + var(--chip-y, 1) * 46% - 24px)',
+            zIndex: -1,
+            lineHeight: 0,
+          }}
+        >
+          <PokerChip count={player.roundsWon} size={48} />
+        </span>
+      )}
       <div
         className={`seat-bank${highlight ? ' bank-countdown' : ''}`}
         aria-label="Time bank"
