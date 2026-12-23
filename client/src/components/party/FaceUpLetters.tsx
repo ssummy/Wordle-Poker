@@ -139,7 +139,10 @@ export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null
       </div>
       {penaltyLetter && (
         <div className="penalty-card" style={{ marginTop: 10 }}>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Penalty Card!</h3>
+          <h3 style={{ margin: '0 0 2px', fontSize: 16 }}>Penalty Card!</h3>
+          <p style={{ margin: '0 0 6px', fontSize: 12, lineHeight: 1.3, maxWidth: 260, marginLeft: large ? 'auto' : undefined, marginRight: large ? 'auto' : undefined }}>
+            Play this card and the next player gets to flip one of your cards over.
+          </p>
           <span
             aria-label={'Penalty card ' + penaltyLetter.toUpperCase()}
             style={{
