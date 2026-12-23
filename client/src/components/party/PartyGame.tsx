@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { validateGuess, type ConditionalMove, type RoomView } from '@wordle/shared';
-import { Keyboard } from '../Keyboard';
+import { Keyboard, letterStatuses } from '../Keyboard';
 import { ConditionGrid, FlipRevealPicker, PreMovePanel } from '../moves';
 import { PokerTable } from '../table';
 import type { GameAction, NetError } from '../../net';
@@ -136,6 +136,14 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
   // Face up letters shown belong to the player whose turn it is, or to you between turns.
   const faceUpOwner = view.players.find((p) => p.id === view.activeId) ?? me ?? view.players[0];
 
+  // Key colors come from the viewer's own board, where every letter is visible.
+  const keyStatuses = letterStatuses(
+    (me?.board ?? []).map((row) => ({
+      word: row.tiles.map((t) => t.letter ?? ' ').join(''),
+      pattern: row.tiles.map((t) => t.color),
+    })),
+  );
+
   const message = localMessage ?? (isActive ? (error?.message ?? null) : null);
 
   return (
@@ -171,6 +179,7 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
             onLetter={onLetter}
             onEnter={onEnter}
             onBackspace={onBackspace}
+            statuses={keyStatuses}
             disabled={!isActive}
           />
         )}
