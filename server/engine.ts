@@ -1,6 +1,6 @@
 import { addGuess, pickSecret } from '../shared/board';
 import type { Rng } from '../shared/board';
-import { maskGuess } from '../shared/mask';
+import { maskBoard } from '../shared/mask';
 import { candidates } from '../shared/filter';
 import { conditionMet } from '../shared/moves';
 import { DEFAULT_REVEALED, nextRevealed } from '../shared/reveal';
@@ -74,6 +74,7 @@ function resetForRound(p: Player, secret: string): void {
   p.revealed = [...revealed];
   p.flipAvailable = false;
   p.flipTargetId = null;
+  p.flippedTiles = [];
   p.preMove = null;
   p.conditionalMoves = [];
 }
@@ -219,7 +220,7 @@ export function advanceTurn(room: Room, now: number, ctx: EngineContext): void {
 /** The preceding Player's Board as the next Player sees it (colors plus revealed letters). */
 export function visibleBoard(preceding: Player): MaskedTile[][] {
   const revealed = new Set(preceding.revealed);
-  return preceding.guesses.map((g) => maskGuess(g.word, g.pattern, revealed));
+  return maskBoard(preceding.guesses, revealed, preceding.flippedTiles);
 }
 
 /**
@@ -326,8 +327,11 @@ function doFlipReveal(room: Room, playerId: string, position: unknown): Result<R
     return fail('bad_position', 'Position must be 0 to 4');
   }
   const letter = first.word[position];
-  if (target.revealed.includes(letter)) return fail('already_revealed', 'That tile is already revealed');
-  target.revealed.push(letter);
+  // Only the chosen tile turns face up. Another copy of the same letter stays hidden.
+  if (target.revealed.includes(letter) || target.flippedTiles.includes(position)) {
+    return fail('already_revealed', 'That tile is already revealed');
+  }
+  target.flippedTiles.push(position);
   player.flipAvailable = false;
   player.flipTargetId = null;
   return { ok: true, value: room };
@@ -384,6 +388,7 @@ function doNextRound(room: Room, playerId: string, now: number, ctx: EngineConte
       p.conditionalMoves = [];
       p.flipAvailable = false;
       p.flipTargetId = null;
+      p.flippedTiles = [];
     }
   }
   room.round += 1;

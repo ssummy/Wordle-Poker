@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { largestRemainderPercentages, type Pie, type RoomView } from '@wordle/shared';
+import { DEFAULT_REVEALED, largestRemainderPercentages, type Pie, type RoomView } from '@wordle/shared';
 import { LetterPie } from '../hud/LetterPie';
 
 export interface FaceUpLettersProps {
@@ -11,6 +11,10 @@ export interface FaceUpLettersProps {
   ownerId: string;
   /** This Round's Penalty Card letter. Null in Round 1, when no flips apply. */
   penaltyLetter?: string | null;
+  /** Bigger and centered, for when the panel sits at the top-center of the table. */
+  large?: boolean;
+  /** Round 1: shows the free letters as a green banner. */
+  roundOne?: boolean;
 }
 
 /** Row width in pixels. It runs right to just above the top-left Player's mini board. The pies shrink if needed so every letter fits on one line. */
@@ -33,7 +37,7 @@ function pieFor(letter: string, players: RoomView['players']): Pie {
  * A Player's face-up letters as small pies on one line. The arrow beside the name opens a list of
  * Players to look at instead; by default the panel follows whoever's turn it is.
  */
-export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null }: FaceUpLettersProps) {
+export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null, large = false, roundOne = false }: FaceUpLettersProps) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
@@ -57,24 +61,29 @@ export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null
   if (!owner) return null;
   const letters = [...owner.revealed]; // kept in the order they were played
   const gap = 3;
-  const size = Math.max(16, Math.min(30, Math.floor((PANEL_WIDTH - gap * Math.max(letters.length - 1, 0)) / Math.max(letters.length, 1))));
+  const width = large ? 320 : PANEL_WIDTH;
+  const size = Math.max(16, Math.min(large ? 44 : 30, Math.floor((width - gap * Math.max(letters.length - 1, 0)) / Math.max(letters.length, 1))));
 
   return (
-    <section ref={rootRef} className="face-up-letters" aria-label="Face Up Letters" style={{ textAlign: 'left', position: 'relative' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-        <button
-          type="button"
-          aria-label="Choose a player"
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          style={{ padding: '0 6px', lineHeight: '22px', flexShrink: 0 }}
-        >
-          {open ? '▴' : '▾'}
-        </button>
-        <h3 style={{ margin: 0, fontSize: 14, lineHeight: '22px' }}>{owner.name}&apos;s Face Up Letters</h3>
+    <section ref={rootRef} className="face-up-letters" aria-label="Face Up Letters" style={{ textAlign: large ? 'center' : 'left', position: 'relative' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, justifyContent: large ? 'center' : undefined }}>
+        {!roundOne && (
+          <button
+            type="button"
+            aria-label="Choose a player"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            style={{ padding: '0 6px', lineHeight: '22px', flexShrink: 0 }}
+          >
+            {open ? '▴' : '▾'}
+          </button>
+        )}
+        <h3 style={{ margin: 0, fontSize: large ? 18 : 14, lineHeight: '22px' }}>
+          {roundOne ? 'Face Up Letters' : owner.name + "'s Face Up Letters"}
+        </h3>
       </div>
-      {open && (
+      {open && !roundOne && (
         <ul
           role="listbox"
           aria-label="Players"
@@ -117,7 +126,12 @@ export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null
           ))}
         </ul>
       )}
-      <div style={{ display: 'flex', flexWrap: 'nowrap', gap, marginTop: 6 }}>
+      {roundOne && (
+        <div className="round-one-letters" aria-label="Free letters for round 1" style={{ fontSize: large ? 34 : 26 }}>
+          {DEFAULT_REVEALED.join(' ').toUpperCase()}
+        </div>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'nowrap', gap, marginTop: 6, justifyContent: large ? 'center' : undefined }}>
         {letters.length === 0 && <span style={{ opacity: 0.6 }}>none</span>}
         {letters.map((l) => (
           <LetterPie key={l} letter={l} pie={pieFor(l, players)} unit="tiles" emptyFill="#ffffff" size={size} />

@@ -1,4 +1,4 @@
-import { maskGuess } from '../shared/mask';
+import { maskBoard } from '../shared/mask';
 import { computeAwards, metricValues } from '../shared/stats';
 import { bankRemaining, turnTimeLeft } from '../shared/timebank';
 import type { MaskedTile, Player, Room, RoomView } from '../shared/types';
@@ -55,9 +55,7 @@ export function viewFor(room: Room, playerId: string, now: number): RoomView {
         status: p.status,
         // Only the Active_Player's bank is draining during the turn (Req 18.3).
         bankSeconds: p === active ? bankRemaining(p.bankSeconds, clock, now) : p.bankSeconds,
-        board: p.guesses.map((g): { tiles: MaskedTile[] } => ({
-          tiles: maskGuess(g.word, g.pattern, revealed),
-        })),
+        board: maskBoard(p.guesses, revealed, p.flippedTiles).map((tiles): { tiles: MaskedTile[] } => ({ tiles })),
         boardState: p.boardState,
         roundsWon: p.roundsWon,
         revealed: [...p.revealed],

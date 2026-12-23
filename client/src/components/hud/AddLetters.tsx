@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
-import { validateAdvanced, type AdvancedEntry, type BoardGuess, type Color } from '@wordle/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { BoardGuess, Color, FlippedRow, LetterCell, LetterRow } from '@wordle/shared';
 
 const TILE_BG: Record<Color, string> = { grey: '#787c7e', yellow: '#c9b458', green: '#6aaa64' };
 const NEXT: Record<Color, Color> = { grey: 'yellow', yellow: 'green', green: 'grey' };
 const EMPTY5 = ['', '', '', '', ''];
 const GREY5: Color[] = ['grey', 'grey', 'grey', 'grey', 'grey'];
+const BLANK: LetterCell = { letter: '', color: 'grey' };
 
 const tileStyle = (bg: string): React.CSSProperties => ({
   background: bg,
@@ -21,74 +22,84 @@ const tileStyle = (bg: string): React.CSSProperties => ({
   boxSizing: 'border-box',
 });
 const blankTile: React.CSSProperties = { ...tileStyle('transparent'), border: '2px solid var(--border, #888)' };
+const oneLetter = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '').slice(-1);
 
-export interface AddLettersProps {
-  /** The node's current known and present-not-at letters. */
-  entries: readonly AdvancedEntry[];
-  /** The node's current eliminated letters. */
-  eliminated: ReadonlySet<string>;
-  /** Other Players' visible tiles, shown read-only under the title Flipped Letters. */
-  flipped?: readonly { word: string; pattern: readonly (Color | null)[] }[];
-  /** Rows the player colored by hand earlier, shown above the squares. */
-  colored?: readonly BoardGuess[];
-  /** Saves the result. Returns an error message or null on success. */
-  onApply: (entries: AdvancedEntry[], eliminated: string[], added: BoardGuess[]) => string | null;
+type Section = 'letters' | 'flipped';
+
+/** Asks the component to start editing one square, e.g. after its letter was restored. */
+export interface EditRequest {
+  section: Section;
+  row: number;
+  col: number;
+  letter: string;
+  /** Changes every time, so asking twice for the same square still triggers. */
+  nonce: number;
 }
 
+export interface AddLettersProps {
+  /** Rows added with this feature. Their squares can be clicked to edit. */
+  rows: readonly LetterRow[];
+  /** Other Players' visible tiles, shown under the title Flipped Letters. Their squares can be edited too. */
+  flipped?: readonly FlippedRow[];
+  /** Guesses colored elsewhere (a Branch's own guess), shown read-only with the rows. */
+  colored?: readonly BoardGuess[];
+  /** Saves a new set of rows. Returns an error message or null on success. */
+  onSetRows: (rows: LetterRow[]) => string | null;
+  /** Saves edited Flipped Letters rows. Returns an error message or null on success. */
+  onSetFlipped: (rows: FlippedRow[]) => string | null;
+  editRequest?: EditRequest | null;
+}
+
+type Edit = { section: Section; row: number; col: number; text: string; color: Color; stage: 'typing' | 'coloring' };
+
 /**
- * Type up to five letters into the squares and press Confirm (or Enter in the last square), click a
- * square to cycle grey, yellow and green, then press Confirm again to apply. Green becomes a known
- * position, yellow becomes present-not-at, and grey eliminates the letter.
+ * Add letters: type up to five letters, press Confirm (or Enter in the last square), click squares to
+ * cycle grey, yellow and green, then press Confirm again. Click a square in "Colors you set" or in
+ * "Flipped Letters" to change its letter, then confirm its color again.
  */
-export function AddLetters({ entries, eliminated, flipped = [], colored = [], onApply }: AddLettersProps) {
+export function AddLetters({ rows, flipped = [], colored = [], onSetRows, onSetFlipped, editRequest }: AddLettersProps) {
   const [squares, setSquares] = useState<string[]>(EMPTY5);
   const [colors, setColors] = useState<Color[]>(GREY5);
   const [stage, setStage] = useState<'typing' | 'coloring'>('typing');
   const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Edit | null>(null);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   const anyLetters = squares.some((s) => s !== '');
 
+  // A restored letter's square becomes a text box ready for a new letter.
+  useEffect(() => {
+    if (editRequest) {
+      setEdit({
+        section: editRequest.section,
+        row: editRequest.row,
+        col: editRequest.col,
+        text: editRequest.letter,
+        color: 'grey',
+        stage: 'typing',
+      });
+      setError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest?.nonce]);
+
   const setSquare = (i: number, value: string) => {
-    const letter = value.toLowerCase().replace(/[^a-z]/g, '').slice(-1);
+    const letter = oneLetter(value);
     setSquares(squares.map((s, j) => (j === i ? letter : s)));
     setError(null);
     if (letter && i < 4) refs.current[i + 1]?.focus();
   };
 
-  const apply = () => {
-    let nextEntries = [...entries];
-    const nextElim = new Set(eliminated);
-    const inWord = new Set<string>();
-    squares.forEach((l, i) => {
-      if (l && colors[i] !== 'grey') inWord.add(l);
-    });
-    squares.forEach((l, i) => {
-      if (!l) return;
-      const c = colors[i];
-      if (c === 'green') {
-        nextEntries = nextEntries.filter((e) => !(e.mode === 'known' && e.position === i));
-        nextEntries.push({ letter: l, position: i, mode: 'known' });
-      } else if (c === 'yellow') {
-        if (!nextEntries.some((e) => e.mode === 'presentNotAt' && e.letter === l && e.position === i)) {
-          nextEntries.push({ letter: l, position: i, mode: 'presentNotAt' });
-        }
-      } else if (!inWord.has(l) && !nextEntries.some((e) => e.letter === l)) {
-        nextElim.add(l);
+  const confirmNew = () => {
+    if (stage === 'typing') {
+      if (anyLetters) {
+        setStage('coloring');
+        setError(null);
       }
-    });
-    // A letter the player just marked yellow or green is in the word, so it cannot stay eliminated.
-    for (const l of inWord) nextElim.delete(l);
-    const v = validateAdvanced(nextEntries);
-    if (!v.ok) {
-      setError(v.error.message);
       return;
     }
-    const row: BoardGuess = {
-      word: squares.map((s) => s || ' ').join(''),
-      pattern: colors.slice() as BoardGuess['pattern'],
-    };
-    const err = onApply(nextEntries, [...nextElim].sort(), [row]);
+    const row: LetterRow = squares.map((letter, i) => ({ letter, color: colors[i] }));
+    const err = onSetRows([...rows, row]);
     if (err) {
       setError(err);
       return;
@@ -99,51 +110,153 @@ export function AddLetters({ entries, eliminated, flipped = [], colored = [], on
     setError(null);
   };
 
-  const confirm = () => {
-    if (stage === 'typing') {
-      if (anyLetters) {
-        setStage('coloring');
-        setError(null);
-      }
+  const finishEdit = (cell: LetterCell) => {
+    if (!edit) return;
+    let err: string | null;
+    if (edit.section === 'letters') {
+      err = onSetRows(rows.map((r, ri) => (ri === edit.row ? r.map((c, ci) => (ci === edit.col ? cell : c)) : r)));
+    } else {
+      err = onSetFlipped(
+        flipped.map((r, ri) =>
+          ri === edit.row
+            ? { key: r.key, cells: r.cells.map((c, ci) => (ci === edit.col ? { letter: cell.letter, color: cell.color, edited: true } : c)) }
+            : r,
+        ),
+      );
+    }
+    if (err) {
+      setError(err);
       return;
     }
-    apply();
+    setEdit(null);
+    setError(null);
   };
+
+  const confirmEdit = () => {
+    if (!edit) return;
+    if (edit.stage === 'typing') {
+      if (edit.text === '') finishEdit(BLANK);
+      else setEdit({ ...edit, stage: 'coloring' });
+    } else {
+      finishEdit({ letter: edit.text, color: edit.color });
+    }
+  };
+
+  const cancelEdit = () => {
+    if (edit?.section === 'letters') onSetRows(rows.map((r) => r)); // tidies away any row left completely blank
+    setEdit(null);
+    setError(null);
+  };
+
+  const readOnlyRow = (g: BoardGuess, key: string) => (
+    <div key={key} style={{ display: 'flex', gap: 2, marginBottom: 2 }}>
+      {[...g.word].map((ch, j) =>
+        ch === ' ' ? (
+          <span key={j} style={blankTile} />
+        ) : (
+          <span key={j} title={g.pattern[j]} style={tileStyle(TILE_BG[g.pattern[j]])}>
+            {ch}
+          </span>
+        ),
+      )}
+    </div>
+  );
+
+  const editableCell = (section: Section, cell: LetterCell, ri: number, ci: number) => {
+    if (edit && edit.section === section && edit.row === ri && edit.col === ci) {
+      return edit.stage === 'typing' ? (
+        <input
+          key={ci}
+          autoFocus
+          type="text"
+          aria-label="Edit letter"
+          value={edit.text}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setEdit({ ...edit, text: oneLetter(e.target.value) })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              confirmEdit();
+            } else if (e.key === 'Escape') {
+              e.stopPropagation();
+              cancelEdit();
+            }
+          }}
+          style={{
+            width: 28,
+            height: 28,
+            boxSizing: 'border-box',
+            textAlign: 'center',
+            textTransform: 'uppercase',
+            fontWeight: 700,
+            padding: 0,
+            border: '2px solid #ffd54a',
+          }}
+        />
+      ) : (
+        <button
+          key={ci}
+          type="button"
+          aria-label={`Edited letter ${edit.text} ${edit.color}`}
+          onClick={() => setEdit({ ...edit, color: NEXT[edit.color] })}
+          style={{ ...tileStyle(TILE_BG[edit.color]), cursor: 'pointer', outline: '2px solid #ffd54a' }}
+        >
+          {edit.text}
+        </button>
+      );
+    }
+    return (
+      <button
+        key={ci}
+        type="button"
+        title="Click to change this letter"
+        aria-label={cell.letter ? `Edit ${cell.letter.toUpperCase()}` : 'Edit blank square'}
+        onClick={() => {
+          setEdit({ section, row: ri, col: ci, text: cell.letter, color: cell.color, stage: 'typing' });
+          setError(null);
+        }}
+        style={{ ...(cell.letter ? tileStyle(TILE_BG[cell.color]) : blankTile), cursor: 'pointer' }}
+      >
+        {cell.letter}
+      </button>
+    );
+  };
+
+  const editButtons = (section: Section, ri: number) =>
+    edit && edit.section === section && edit.row === ri ? (
+      <>
+        <button type="button" onClick={confirmEdit} style={{ marginLeft: 6 }}>
+          Confirm
+        </button>
+        <button type="button" onClick={cancelEdit}>
+          Cancel
+        </button>
+      </>
+    ) : null;
+
+  const hasListed = colored.length > 0 || rows.length > 0;
 
   return (
     <div className="add-letters" style={{ margin: '6px 0' }}>
       {flipped.length > 0 && (
         <div className="flipped-letters" aria-label="Flipped Letters" style={{ marginBottom: 6 }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>Flipped Letters</div>
-          {flipped.map((g, i) => (
-            <div key={i} style={{ display: 'flex', gap: 2, marginBottom: 2 }}>
-              {[...g.word].map((ch, j) =>
-                ch === ' ' || !g.pattern[j] ? (
-                  <span key={j} style={blankTile} />
-                ) : (
-                  <span key={j} title={g.pattern[j] as string} style={tileStyle(TILE_BG[g.pattern[j] as Color])}>
-                    {ch}
-                  </span>
-                ),
-              )}
+          {flipped.map((r, ri) => (
+            <div key={r.key} style={{ display: 'flex', gap: 2, marginBottom: 2, alignItems: 'center' }}>
+              {r.cells.map((cell, ci) => editableCell('flipped', cell, ri, ci))}
+              {editButtons('flipped', ri)}
             </div>
           ))}
         </div>
       )}
-      {colored.length > 0 && (
+      {hasListed && (
         <div aria-label="Colors you set" style={{ marginBottom: 6 }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>Colors you set</div>
-          {colored.map((g, i) => (
-            <div key={i} style={{ display: 'flex', gap: 2, marginBottom: 2 }}>
-              {[...g.word].map((ch, j) =>
-                ch === ' ' ? (
-                  <span key={j} style={blankTile} />
-                ) : (
-                  <span key={j} title={g.pattern[j]} style={tileStyle(TILE_BG[g.pattern[j]])}>
-                    {ch}
-                  </span>
-                ),
-              )}
+          {colored.map((g, i) => readOnlyRow(g, 'c' + i))}
+          {rows.map((r, ri) => (
+            <div key={'r' + ri} style={{ display: 'flex', gap: 2, marginBottom: 2, alignItems: 'center' }}>
+              {r.map((cell, ci) => editableCell('letters', cell, ri, ci))}
+              {editButtons('letters', ri)}
             </div>
           ))}
         </div>
@@ -168,7 +281,7 @@ export function AddLetters({ entries, eliminated, flipped = [], colored = [], on
                 if (e.key === 'Backspace' && !s && i > 0) refs.current[i - 1]?.focus();
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  if (i === 4) confirm();
+                  if (i === 4) confirmNew();
                   else refs.current[i + 1]?.focus();
                 }
               }}
@@ -197,7 +310,7 @@ export function AddLetters({ entries, eliminated, flipped = [], colored = [], on
             <span key={i} style={blankTile} />
           ),
         )}
-        <button type="button" onClick={confirm} disabled={stage === 'typing' && !anyLetters} style={{ marginLeft: 6 }}>
+        <button type="button" onClick={confirmNew} disabled={stage === 'typing' && !anyLetters} style={{ marginLeft: 6 }}>
           Confirm
         </button>
         {stage === 'coloring' && (

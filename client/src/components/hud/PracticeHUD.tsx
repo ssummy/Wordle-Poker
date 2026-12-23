@@ -3,10 +3,10 @@ import {
   addBranch,
   addEliminated,
   addTree,
-  applyClues,
-  type ClueRow,
-  type Clues,
-  applyAdvanced,
+  syncFlipped,
+  setFlippedRows,
+  type SourceRow,
+  setLetterRows,
   removeEliminated,
   resetNode,
   removeNode,
@@ -27,18 +27,20 @@ export interface PracticeHUDProps {
   onChange: (update: Forest | ((f: Forest) => Forest)) => void;
   /** Guesses made on the Board so far, used to initialize new Trees (Req 5.3). */
   boardGuesses: readonly BoardGuess[];
-  /** Facts from other Players' visible tiles (Party_Mode). Applied to every new Scenario. */
-  clues?: Clues;
-  /** Other Players' visible rows, shown as Flipped Letters above Add letters. */
-  flippedRows?: ClueRow[];
+  /** Other Players' rows with their letters masked (Party_Mode). Every Scenario shows them as Flipped Letters. */
+  flippedSource?: SourceRow[];
 }
 
 /** Panel to the right of the Board holding all Trees. */
-export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses, clues, flippedRows = [] }: PracticeHUDProps) {
+export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses, flippedSource }: PracticeHUDProps) {
   const actions = useMemo<NodeActions>(
     () => ({
-      flippedRows,
-      boardGuesses,
+      setFlippedRows: (id, rows) => {
+        const r = setFlippedRows(dictionary, forest, id, rows);
+        if (!r.ok) return r.error.message;
+        onChange(r.value);
+        return null;
+      },
       prefillWord: boardGuesses.length > 0 ? boardGuesses[boardGuesses.length - 1].word : null,
       // Sets a word without reporting errors. Used when the player's own board guess arrives.
       autoSetWord: (id, word) =>
@@ -68,14 +70,14 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
         return null;
       },
       removeEliminated: (id, letter) => onChange(removeEliminated(dictionary, forest, id, letter)),
-      applyAdvanced: (id, entries, eliminated, added) => {
-        const r = applyAdvanced(dictionary, forest, id, entries, eliminated, added);
+      setLetterRows: (id, rows) => {
+        const r = setLetterRows(dictionary, forest, id, rows);
         if (!r.ok) return r.error.message;
         onChange(r.value);
         return null;
       },
     }),
-    [dictionary, allowed, forest, onChange, boardGuesses, flippedRows],
+    [dictionary, allowed, forest, onChange, boardGuesses],
   );
 
   return (
@@ -85,7 +87,7 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
       ))}
       <button type="button" onClick={() => {
           const fresh = addTree(dictionary, [], boardGuesses);
-          onChange([...forest, ...(clues ? applyClues(dictionary, fresh, clues) : fresh)]);
+          onChange([...forest, ...(flippedSource ? syncFlipped(dictionary, fresh, flippedSource) : fresh)]);
         }}>
         New Scenario?
       </button>

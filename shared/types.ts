@@ -24,6 +24,8 @@ export interface Pie {
 export interface MaskedTile {
   color: Color;
   letter: string | null;
+  /** True when the letter is shown only because this one tile was flipped. Other copies stay hidden. */
+  partial?: boolean;
 }
 
 /** Condition on one tile of the preceding Player's visible board. position is 0-based. */
@@ -90,6 +92,8 @@ export interface Player {
   revealed: string[];
   flipAvailable: boolean;
   flipTargetId: string | null;
+  /** Positions of this Player's First_Guess that others have flipped face up this Round. */
+  flippedTiles: number[];
   /** Server only. */
   preMove: string | null;
   /** Ordered by priority. Server only. */

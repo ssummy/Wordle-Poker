@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { RoomView } from '@wordle/shared';
 import { CenterBoard } from './CenterBoard';
 import { interpolate } from './interpolate';
@@ -14,6 +14,8 @@ export interface PokerTableProps {
   message?: string | null;
   /** The Penalty Card letter while it is active, otherwise null. */
   penaltyLetter?: string | null;
+  /** Shown at the top-center seat position. Pass it only when no player sits there. */
+  topCenter?: ReactNode;
 }
 
 /** Regular octagon as a percentage polygon. */
@@ -22,6 +24,18 @@ const OCTAGON = 'polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 2
 /** Seat anchor points (percent of the table box), one per flat edge, centered on the frame band that surrounds the felt. Index 0 is the top edge, then clockwise. */
 const EDGE_MIDS: [number, number][] = [[50, 0], [85.36, 14.64], [100, 50], [85.36, 85.36], [50, 100], [14.64, 85.36], [0, 50], [14.64, 14.64]];
 const SLOTS = EDGE_MIDS.map(([x, y]) => [50 + (x - 50) * 0.955, 50 + (y - 50) * 0.955] as const);
+
+/** Which of the 8 table edges seat number i of 
+ sits on. 0 is the top edge, then clockwise. */
+export function seatSlot(i: number, n: number): number {
+  return (2 + Math.round((i * 8) / Math.max(n, 1))) % 8;
+}
+
+/** True when nobody sits on the top edge of the table with 
+ players. */
+export function topSeatFree(n: number): boolean {
+  return n > 0 && !Array.from({ length: n }, (_, i) => seatSlot(i, n)).includes(0);
+}
 
 /** Smallest gap, in pixels, left between the center board and a seat. */
 const SEAT_GAP = 4;
@@ -32,7 +46,7 @@ const MIN_CENTER_SCALE = 0.3;
 const TICK_MS = 250;
 
 /** Vertical poker table. Req 10.1-10.4, 10.6-10.10, 11.6, 18.6-18.8, 18.14, 18.15. */
-export function PokerTable({ view, onRejoin, current, message, penaltyLetter = null }: PokerTableProps) {
+export function PokerTable({ view, onRejoin, current, message, penaltyLetter = null, topCenter }: PokerTableProps) {
   const receivedAt = useRef(performance.now());
   const [now, setNow] = useState(receivedAt.current);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -59,7 +73,7 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
 
   // Seats sit on different flat edges of the octagon, spread evenly. Two players land left and right.
   const n = seats.length;
-  const slotOf = (i: number) => (2 + Math.round((i * 8) / Math.max(n, 1))) % 8;
+  const slotOf = (i: number) => seatSlot(i, n);
 
   // When the table gets small (zoomed in or a narrow window) the seats close in on the center board.
   // Shrink the center board just enough that it touches the nearest seats without overlapping them.
@@ -75,8 +89,8 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
     const halfW = center.offsetWidth / 2;
     const halfH = center.offsetHeight / 2;
     let scale = 1;
-    frame.querySelectorAll<HTMLElement>('.table-seat').forEach((el, i) => {
-      const [x, y] = SLOTS[slotOf(i)];
+    frame.querySelectorAll<HTMLElement>('.table-seat').forEach((el) => {
+      const [x, y] = SLOTS[Number(el.dataset.slot)];
       const dx = Math.abs((x / 100) * size - size / 2);
       const dy = Math.abs((y / 100) * size - size / 2);
       // The boxes do not overlap once they are apart on either axis.
@@ -118,6 +132,7 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
             <div
               key={p.id}
               className="table-seat"
+              data-slot={slotOf(i)}
               style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: 'max-content', ...chipDir } as React.CSSProperties}
             >
               <Seat
@@ -131,6 +146,23 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
             </div>
           );
         })}
+        {topCenter && (
+          // Takes the place of the missing top seat, and the center board makes room for it.
+          <div
+            className="table-seat table-top-center"
+            data-slot={0}
+            style={{
+              position: 'absolute',
+              left: SLOTS[0][0] + '%',
+              top: SLOTS[0][1] + '%',
+              transform: 'translate(-50%, -50%)',
+              width: 320,
+              zIndex: 5,
+            }}
+          >
+            {topCenter}
+          </div>
+        )}
         <div
           ref={centerRef}
           className="table-center"

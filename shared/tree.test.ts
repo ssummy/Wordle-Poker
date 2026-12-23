@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBoardGuessToAll, addBranch, addTree, applyClues, clueRows, cluesFromRows, findNode, newClues, resetNode, setNodeWord } from './tree';
+import { addBoardGuessToAll, addBranch, addTree, cluesFromRows, findNode, removeEliminated, resetNode, setFlippedRows, setLetterRows, setNodeWord, syncFlipped } from './tree';
 import { feedback } from './feedback';
 
 const dict = ['crane', 'slate', 'adieu', 'mound', 'pious', 'trace', 'brave'];
@@ -59,29 +59,11 @@ describe('clues from other Players\' visible tiles', () => {
     expect(clues.presentNotAt).toEqual([{ letter: 'e', position: 0 }]);
   });
 
-  it('narrows every scenario and only applies what is new', () => {
-    // secret is 'trace'; the other Player's S, E and A are visible
-    const forest = addTree(dict, [], [], 't1');
-    const before = findNode(forest, 't1')!.candidateSet.length;
-    const clues = cluesFromRows([[tile('s', 'grey'), tile('e', 'yellow'), tile(null, 'grey'), tile('a', 'yellow'), tile(null, 'grey')]]);
-    const next = applyClues(dict, forest, clues);
-    const node = findNode(next, 't1')!;
-    expect(node.constraints.eliminated.has('s')).toBe(true);
-    expect(node.candidateSet).toContain('trace');
-    expect(node.candidateSet).not.toContain('slate');
-    expect(node.candidateSet.length).toBeLessThan(before);
-    const delta = newClues(clues, cluesFromRows([[tile('s', 'grey'), tile('r', 'green'), tile(null, 'grey'), tile('a', 'yellow'), tile(null, 'grey')]]));
-    expect(delta.known).toEqual([null, 'r', null, null, null]);
-    expect(delta.eliminated).toEqual([]);
-  });
-
-  it('lists only rows that show at least one letter, once each', () => {
-    const rows = clueRows([
-      [tile(null, 'grey'), tile(null, 'green'), tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey')],
-      [tile('s', 'grey'), tile(null, 'green'), tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey')],
-      [tile('s', 'grey'), tile(null, 'green'), tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey')],
-    ]);
-    expect(rows).toEqual([{ word: 's    ', pattern: ['grey', null, null, null, null] }]);
+  it('treats a lone flipped grey tile as no information, since another copy may be hidden', () => {
+    const clues = cluesFromRows([[{ letter: 'e', color: 'grey', partial: true }, tile(null, 'green'), tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey')]]);
+    expect(clues.eliminated).toEqual([]);
+    const green = cluesFromRows([[{ letter: 'e', color: 'green', partial: true }, tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey'), tile(null, 'grey')]]);
+    expect(green.known[0]).toBe('e');
   });
 });
 describe('resetNode', () => {
@@ -115,5 +97,142 @@ describe('resetNode', () => {
     expect(back.constraints.known).toEqual([null, null, null, null, null]);
     expect(back.colored?.length).toBe(1);
     expect(back.auto).toBeUndefined();
+  });
+});
+describe('editable Add letters rows', () => {
+  const row = (spec: [string, 'grey' | 'yellow' | 'green'][]) => spec.map(([letter, color]) => ({ letter, color }));
+  const base = () => addTree(dict, [], [], 't1');
+
+  it('derives eliminated, known and present letters from the rows and narrows the remaining words', () => {
+    const r = setLetterRows(dict, base(), 't1', [
+      row([['s', 'grey'], ['r', 'green'], ['', 'grey'], ['a', 'yellow'], ['', 'grey']]),
+    ]);
+    if (!r.ok) throw new Error(r.error.message);
+    const n = findNode(r.value, 't1')!;
+    expect(n.constraints.eliminated.has('s')).toBe(true);
+    expect(n.constraints.known[1]).toBe('r');
+    expect(n.constraints.presentNotAt).toEqual([{ letter: 'a', position: 3 }]);
+    expect(n.candidateSet).toContain('trace');
+    expect(n.candidateSet).not.toContain('slate');
+  });
+
+  it('changing a square undoes what the old letter implied before applying the new one', () => {
+    let r = setLetterRows(dict, base(), 't1', [row([['m', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']])]);
+    if (!r.ok) throw new Error(r.error.message);
+    expect(findNode(r.value, 't1')!.constraints.eliminated.has('m')).toBe(true);
+    r = setLetterRows(dict, r.value, 't1', [row([['t', 'green'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']])]);
+    if (!r.ok) throw new Error(r.error.message);
+    const n = findNode(r.value, 't1')!;
+    expect(n.constraints.eliminated.has('m')).toBe(false);
+    expect(n.constraints.known[0]).toBe('t');
+    expect(n.candidateSet).toEqual(['trace']);
+  });
+
+  it('keeps letters eliminated elsewhere when only a row is edited', () => {
+    let r = setLetterRows(dict, base(), 't1', [row([['m', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']])]);
+    if (!r.ok) throw new Error(r.error.message);
+    const typed = removeEliminated(dict, r.value, 't1', 'z'); // unrelated letter, nothing changes
+    expect(findNode(typed, 't1')!.constraints.eliminated.has('m')).toBe(true);
+  });
+
+  it('restoring an eliminated letter blanks its grey squares and widens the remaining words at once', () => {
+    const r = setLetterRows(dict, base(), 't1', [
+      row([['m', 'grey'], ['o', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']]),
+      row([['m', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']]),
+    ]);
+    if (!r.ok) throw new Error(r.error.message);
+    const before = findNode(r.value, 't1')!;
+    expect(before.candidateSet).not.toContain('mound');
+    const after = findNode(removeEliminated(dict, r.value, 't1', 'm'), 't1')!;
+    expect(after.constraints.eliminated.has('m')).toBe(false);
+    expect(after.constraints.eliminated.has('o')).toBe(true);
+    expect(after.letters![0][0].letter).toBe('');
+    expect(after.letters![1][0].letter).toBe('');
+    expect(after.letters![0][1].letter).toBe('o');
+    // 'mound' still has an O, so it stays out, but words that only lacked an M come back.
+    expect(after.candidateSet.length).toBeGreaterThanOrEqual(before.candidateSet.length);
+  });
+
+  it('rejects two different letters fixed at the same position', () => {
+    let r = setLetterRows(dict, base(), 't1', [row([['t', 'green'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']])]);
+    if (!r.ok) throw new Error(r.error.message);
+    const bad = setLetterRows(dict, r.value, 't1', [
+      row([['t', 'green'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']]),
+      row([['b', 'green'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']]),
+    ]);
+    expect(bad.ok).toBe(false);
+  });
+
+  it('drops rows that have no letters', () => {
+    const r = setLetterRows(dict, base(), 't1', [row([['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey'], ['', 'grey']])]);
+    if (!r.ok) throw new Error(r.error.message);
+    expect(findNode(r.value, 't1')!.letters).toEqual([]);
+  });
+});
+describe('editable flipped rows', () => {
+  const t = (letter: string | null, color: 'green' | 'yellow' | 'grey', partial?: boolean) => ({ letter, color, partial });
+  const src = (key: string, tiles: ReturnType<typeof t>[]) => ({ key, tiles });
+  const hidden = t(null, 'grey');
+  // other Player's row for secret 'trace': S grey, E yellow (face up), A yellow
+  const row1 = src('p2:0', [t('s', 'grey'), t('e', 'yellow'), hidden, t('a', 'yellow'), hidden]);
+
+  it('narrows every scenario from the other Players\' rows and keeps the rows on the node', () => {
+    const forest = addTree(dict, [], [], 't1');
+    const before = findNode(forest, 't1')!.candidateSet.length;
+    const n = findNode(syncFlipped(dict, forest, [row1]), 't1')!;
+    expect(n.flipped).toHaveLength(1);
+    expect(n.constraints.eliminated.has('s')).toBe(true);
+    expect(n.candidateSet).toContain('trace');
+    expect(n.candidateSet).not.toContain('slate');
+    expect(n.candidateSet.length).toBeLessThan(before);
+  });
+
+  it('is repeatable, and ignores rows with no visible letter', () => {
+    const forest = addTree(dict, [], [], 't1');
+    const hiddenRow = src('p3:0', [hidden, hidden, hidden, hidden, hidden]);
+    const once = syncFlipped(dict, forest, [row1, hiddenRow]);
+    const twice = syncFlipped(dict, once, [row1, hiddenRow]);
+    expect(findNode(twice, 't1')!.candidateSet).toEqual(findNode(once, 't1')!.candidateSet);
+    expect(findNode(twice, 't1')!.flipped).toHaveLength(1);
+  });
+
+  it('lets the player edit a square, undoing the old meaning, and keeps the edit when more arrives', () => {
+    let forest = syncFlipped(dict, addTree(dict, [], [], 't1'), [row1]);
+    const rows = findNode(forest, 't1')!.flipped!;
+    // change the grey S into a green T at position 1
+    const edited = rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (i === 0 ? { letter: 't', color: 'green' as const, edited: true } : c)) }));
+    const r = setFlippedRows(dict, forest, 't1', edited);
+    if (!r.ok) throw new Error(r.error.message);
+    forest = r.value;
+    let n = findNode(forest, 't1')!;
+    expect(n.constraints.eliminated.has('s')).toBe(false);
+    expect(n.constraints.known[0]).toBe('t');
+    // the source row now shows more (a flipped R at position 2); the edited square stays
+    const more = src('p2:0', [t('s', 'grey'), t('e', 'yellow'), t('r', 'green', true), t('a', 'yellow'), hidden]);
+    forest = syncFlipped(dict, forest, [more]);
+    n = findNode(forest, 't1')!;
+    expect(n.flipped![0].cells[0]).toMatchObject({ letter: 't', color: 'green', edited: true });
+    expect(n.constraints.known[0]).toBe('t');
+    expect(n.constraints.known[2]).toBe('r');
+    expect(n.constraints.eliminated.has('s')).toBe(false);
+  });
+
+  it('restoring an eliminated letter blanks its grey flipped squares so it is not eliminated again', () => {
+    let forest = syncFlipped(dict, addTree(dict, [], [], 't1'), [row1]);
+    forest = removeEliminated(dict, forest, 't1', 's');
+    expect(findNode(forest, 't1')!.constraints.eliminated.has('s')).toBe(false);
+    expect(findNode(forest, 't1')!.flipped![0].cells[0]).toMatchObject({ letter: '', edited: true });
+    forest = syncFlipped(dict, forest, [row1]);
+    expect(findNode(forest, 't1')!.constraints.eliminated.has('s')).toBe(false);
+  });
+
+  it('after Reset, old flipped rows stay out but new information still arrives', () => {
+    let forest = syncFlipped(dict, addTree(dict, [], [], 't1'), [row1]);
+    forest = resetNode(dict, forest, 't1');
+    forest = syncFlipped(dict, forest, [row1]);
+    expect(findNode(forest, 't1')!.flipped).toEqual([]);
+    const more = src('p2:0', [t('s', 'grey'), t('e', 'yellow'), t('r', 'green', true), t('a', 'yellow'), hidden]);
+    forest = syncFlipped(dict, forest, [more]);
+    expect(findNode(forest, 't1')!.flipped).toHaveLength(1);
   });
 });

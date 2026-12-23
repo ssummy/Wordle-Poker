@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { pies, type AdvancedEntry, type BoardGuess, type Color, type Pattern, type TreeNode } from '@wordle/shared';
+import { pies, type BoardGuess, type Color, type FlippedRow, type LetterRow, type Pattern, type TreeNode } from '@wordle/shared';
 import { LetterPie } from './LetterPie';
 import { EliminationList } from './EliminationList';
-import { AddLetters } from './AddLetters';
+import { AddLetters, type EditRequest } from './AddLetters';
 import { RemainingWords } from './RemainingWords';
 
 export interface NodeActions {
@@ -16,15 +16,14 @@ export interface NodeActions {
   remove: (id: string) => void;
   addEliminated: (id: string, text: string) => string | null;
   removeEliminated: (id: string, letter: string) => void;
-  /** Rows from other Players' visible tiles, shown under Flipped Letters above Add letters. */
-  flippedRows: { word: string; pattern: (Color | null)[] }[];
+  /** Saves the node's Flipped Letters rows after an edit. Returns an error message or null on success. */
+  setFlippedRows: (id: string, rows: FlippedRow[]) => string | null;
   /** True when the text is a word the game accepts as a guess. */
   isValidWord: (word: string) => boolean;
-  /** The player's official guesses on the big board, shown above each scenario's pie chart. */
-  boardGuesses: readonly BoardGuess[];
   /** Latest word typed on the big board, used to pre-fill a scenario's word box. */
   prefillWord: string | null;
-  applyAdvanced: (id: string, entries: AdvancedEntry[], eliminated?: string[], addedColored?: BoardGuess[]) => string | null;
+  /** Saves the node's Add letters rows. Returns an error message or null on success. */
+  setLetterRows: (id: string, rows: LetterRow[]) => string | null;
 }
 
 export interface NodeViewProps {
@@ -43,15 +42,6 @@ const SPOTLIGHT = {
 } as const;
 const BG: Record<Color, string> = { grey: '#787c7e', yellow: '#c9b458', green: '#6aaa64' };
 
-function entriesOf(node: TreeNode): AdvancedEntry[] {
-  const out: AdvancedEntry[] = [];
-  node.constraints.known.forEach((l, position) => {
-    if (l) out.push({ letter: l, position, mode: 'known' });
-  });
-  for (const p of node.constraints.presentNotAt) out.push({ ...p, mode: 'presentNotAt' });
-  return out;
-}
-
 /**
  * One Tree or Branch: word entry, Letter_Pies, Candidate_Set size, Elimination_List, and
  * child Branches shown alongside (Req 4.1, 4.6, 5.5, 5.6, 5.8, 6.1, 7.2).
@@ -61,6 +51,9 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [branchPattern, setBranchPattern] = useState<Pattern>(['grey', 'grey', 'grey', 'grey', 'grey']);
   const [picking, setPicking] = useState(false);
+  // Asks Add letters to open a square for editing, e.g. when its eliminated letter is restored.
+  const [editRequest, setEditRequest] = useState<EditRequest | null>(null);
+  const [resetCount, setResetCount] = useState(0);
   // Once clicked, Next Guess! stays grey for the rest of this node's life.
   const [nextClicked, setNextClicked] = useState(false);
 
@@ -96,8 +89,30 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
     setPicking(false);
     setNextClicked(false);
     setBranchPattern(['grey', 'grey', 'grey', 'grey', 'grey']);
+    setEditRequest(null);
+    setResetCount((n) => n + 1);
   };
 
+  // Restoring an eliminated letter that shows as a grey square in Colors you set turns the latest such
+  // square into a text box, so the player can say what it should be instead.
+  const restoreLetter = (letter: string) => {
+    let target: { section: 'letters' | 'flipped'; row: number; col: number } | null = null;
+    const search = (section: 'letters' | 'flipped', rows: readonly { letter: string; color: Color; partial?: boolean }[][]) => {
+      for (let r = rows.length - 1; r >= 0 && !target; r--) {
+        for (let c = rows[r].length - 1; c >= 0; c--) {
+          const cell = rows[r][c];
+          if (cell.letter === letter && cell.color === 'grey' && !cell.partial) {
+            target = { section, row: r, col: c };
+            break;
+          }
+        }
+      }
+    };
+    search('letters', node.letters ?? []);
+    if (!target) search('flipped', (node.flipped ?? []).map((r) => r.cells));
+    actions.removeEliminated(node.id, letter);
+    if (target) setEditRequest((prev) => ({ ...target!, letter, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
   const submitWord = () => {
     const err = actions.setWord(node.id, text);
     setError(err);
@@ -146,10 +161,10 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
         </div>
       )}
 
-      {kind === 'tree' && actions.boardGuesses.length > 0 && (
+      {kind === 'tree' && node.constraints.guesses.length > 0 && (
         <div className="your-guesses" aria-label="Your guesses" style={{ margin: '6px 0' }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>Your guesses</div>
-          {actions.boardGuesses.map((g, i) => (
+          {node.constraints.guesses.map((g, i) => (
             <div key={i} style={{ display: 'flex', gap: 2, marginBottom: 2 }}>
               {[...g.word].map((ch, j) => (
                 <span
@@ -193,13 +208,14 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
       )}
 
       <AddLetters
-        // Remount when a reset or word change clears the node, so half-typed letters do not linger.
-        key={node.id + ':' + (node.word ?? '')}
-        entries={entriesOf(node)}
-        eliminated={node.constraints.eliminated}
-        flipped={actions.flippedRows}
+        // Remount on Reset so half-typed letters do not linger.
+        key={node.id + ':' + resetCount}
+        rows={node.letters ?? []}
+        flipped={node.flipped ?? []}
+        onSetFlipped={(rows) => actions.setFlippedRows(node.id, rows)}
         colored={node.colored}
-        onApply={(entries, elim, added) => actions.applyAdvanced(node.id, entries, elim, added)}
+        onSetRows={(rows) => actions.setLetterRows(node.id, rows)}
+        editRequest={editRequest}
       />
 
       <RemainingWords words={node.candidateSet} />
@@ -207,7 +223,7 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
       <EliminationList
         eliminated={node.constraints.eliminated}
         onAdd={(t) => actions.addEliminated(node.id, t)}
-        onRemove={(l) => actions.removeEliminated(node.id, l)}
+        onRemove={restoreLetter}
       />
 
       {node.word && (

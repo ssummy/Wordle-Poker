@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { validateGuess, type ConditionalMove, type RoomView } from '@wordle/shared';
 import { Keyboard, letterStatuses } from '../Keyboard';
 import { ConditionGrid, FlipRevealPicker, PreMovePanel } from '../moves';
-import { PokerTable } from '../table';
+import { PokerTable, topSeatFree } from '../table';
 import type { GameAction, NetError } from '../../net';
 import { PartyHud } from './partyHud';
 import { FaceUpLetters } from './FaceUpLetters';
@@ -16,6 +16,76 @@ export interface PartyGameProps {
   dispatch: (action: GameAction) => void;
 }
 
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+/**
+ * Full-screen pop-up shown to the second-place Player until they pick the next Penalty Card.
+ * It sits in front of the table with a dimmed backdrop so it is hard to miss.
+ */
+export function PenaltyPrompt({ onChoose }: { onChoose: (letter: string) => void }) {
+  return (
+    <div
+      className="penalty-prompt-backdrop"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1100,
+        background: 'rgba(0, 0, 0, 0.72)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Choose the next Penalty Card"
+        style={{
+          background: 'var(--dialog-bg, #2d2d30)',
+          color: 'var(--fg, #fff)',
+          border: '3px solid #c0392b',
+          borderRadius: 12,
+          padding: 24,
+          maxWidth: 440,
+          width: '100%',
+          boxSizing: 'border-box',
+          textAlign: 'center',
+          boxShadow: '0 12px 40px rgba(0,0,0,.7)',
+        }}
+      >
+        <h2 style={{ margin: '0 0 6px', color: '#e74c3c' }}>Penalty Card!</h2>
+        <p style={{ margin: '0 0 14px' }}>
+          You finished second. Pick the letter that will be the Penalty Card next round.
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+          {ALPHABET.map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-label={'Choose ' + l.toUpperCase()}
+              onClick={() => onChoose(l)}
+              style={{
+                width: 40,
+                height: 48,
+                fontSize: 20,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                background: '#c0392b',
+                color: '#fff',
+                border: '2px solid #7f1d14',
+                borderRadius: 5,
+                cursor: 'pointer',
+              }}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 /** Round results with the Host's "next round" confirmation (Req 11.5, 11.9). */
 export function RoundResults({
   view,
@@ -144,14 +214,33 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
     })),
   );
 
+  // With nobody at the top-center spot, the Face Up Letters take it, bigger.
+  const topFree = topSeatFree(seats.length);
+  const showFaceUp = inRound || view.phase === 'roundEnd';
+  const faceUpPanel = (
+    <FaceUpLetters
+      players={view.players}
+      viewerId={view.you.id}
+      ownerId={faceUpOwner.id}
+      penaltyLetter={penaltyVisible ? view.penaltyLetter : null}
+      large={topFree}
+      roundOne={view.round === 1}
+    />
+  );
+
+  // The second-place Player must pick the next Penalty Card; the pop-up stays until they do.
+  const mustChoosePenalty =
+    view.phase === 'roundEnd' && view.winOrder[1] === view.you.id && view.nextPenaltyLetter === null;
+
   const message = localMessage ?? (isActive ? (error?.message ?? null) : null);
 
   return (
     <main className="party-game" style={{ display: 'flex', gap: 24, alignItems: 'flex-start', padding: 16 }}>
+      {mustChoosePenalty && <PenaltyPrompt onChoose={(letter) => dispatch({ type: 'choosePenalty', letter })} />}
       <section style={{ flex: 1, textAlign: 'center', position: 'relative', minWidth: 0 }}>
         {(inRound || view.phase === 'roundEnd') && (
           <div className="party-top-left">
-            <FaceUpLetters players={view.players} viewerId={view.you.id} ownerId={faceUpOwner.id} penaltyLetter={penaltyVisible ? view.penaltyLetter : null} />
+            {!topFree && faceUpPanel}
             {inRound && preceding && (
               <FlipRevealPicker
                 precedingName={preceding.name}
@@ -162,12 +251,14 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
               />
             )}
           </div>
-        )}        <PokerTable
+        )}
+        <PokerTable
           view={view}
           onRejoin={() => dispatch({ type: 'rejoin' })}
           current={isActive ? current : ''}
           message={isActive ? message : null}
           penaltyLetter={penaltyVisible ? view.penaltyLetter : null}
+          topCenter={topFree && showFaceUp ? faceUpPanel : undefined}
         />
         {error && !isActive && (
           <div role="alert" style={{ color: '#900', margin: '8px 0' }}>

@@ -113,6 +113,7 @@ export class RoomManager {
       revealed: [],
       flipAvailable: false,
       flipTargetId: null,
+      flippedTiles: [],
       preMove: null,
       conditionalMoves: [],
       firstGuessLastRound: null,

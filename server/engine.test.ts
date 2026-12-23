@@ -102,7 +102,8 @@ describe('Flip_Reveal and the Penalty Card', () => {
     // 'r' and 'e' and 'n' are face up; position 0 is 'c'.
     expect(code(room, b.id, { type: 'flipReveal', position: 1 })).toBe('already_revealed');
     room = act(room, b.id, { type: 'flipReveal', position: 0 });
-    expect(room.players[0].revealed).toContain('c');
+    expect(room.players[0].flippedTiles).toEqual([0]);
+    expect(room.players[0].revealed).not.toContain('c'); // only that tile turns over, not every 'c'
     expect(room.players[1].flipAvailable).toBe(false);
     expect(code(room, b.id, { type: 'flipReveal', position: 0 })).toBe('no_flip');
   });
