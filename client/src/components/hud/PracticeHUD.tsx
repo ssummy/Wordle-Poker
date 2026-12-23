@@ -3,8 +3,12 @@ import {
   addBranch,
   addEliminated,
   addTree,
+  applyClues,
+  type ClueRow,
+  type Clues,
   applyAdvanced,
   removeEliminated,
+  resetNode,
   removeNode,
   setNodeWord,
   type BoardGuess,
@@ -19,16 +23,30 @@ export interface PracticeHUDProps {
   allowed?: ReadonlySet<string>;
   /** Controlled forest of Trees; the owner (SoloScreen) keeps it in sync with Board guesses. */
   forest: Forest;
-  onChange: (forest: Forest) => void;
+  /** Accepts a new forest or an updater, like a React state setter. */
+  onChange: (update: Forest | ((f: Forest) => Forest)) => void;
   /** Guesses made on the Board so far, used to initialize new Trees (Req 5.3). */
   boardGuesses: readonly BoardGuess[];
+  /** Facts from other Players' visible tiles (Party_Mode). Applied to every new Scenario. */
+  clues?: Clues;
+  /** Other Players' visible rows, shown as Flipped Letters above Add letters. */
+  flippedRows?: ClueRow[];
 }
 
 /** Panel to the right of the Board holding all Trees. */
-export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses }: PracticeHUDProps) {
+export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses, clues, flippedRows = [] }: PracticeHUDProps) {
   const actions = useMemo<NodeActions>(
     () => ({
+      flippedRows,
+      boardGuesses,
       prefillWord: boardGuesses.length > 0 ? boardGuesses[boardGuesses.length - 1].word : null,
+      // Sets a word without reporting errors. Used when the player's own board guess arrives.
+      autoSetWord: (id, word) =>
+        onChange((f) => {
+          const r = setNodeWord(dictionary, f, id, word, allowed ?? dictionary);
+          return r.ok ? r.value : f;
+        }),
+      reset: (id) => onChange((f) => resetNode(dictionary, f, id)),
       isValidWord: (word) => word.length === 5 && (allowed ? allowed.has(word) : dictionary.includes(word)),
       setWord: (id, word) => {
         const r = setNodeWord(dictionary, forest, id, word, allowed ?? dictionary);
@@ -57,7 +75,7 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
         return null;
       },
     }),
-    [dictionary, allowed, forest, onChange, boardGuesses],
+    [dictionary, allowed, forest, onChange, boardGuesses, flippedRows],
   );
 
   return (
@@ -65,7 +83,10 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
       {forest.map((t, i) => (
         <TreeView key={t.id} node={t} actions={actions} index={i} />
       ))}
-      <button type="button" onClick={() => onChange(addTree(dictionary, forest, boardGuesses))}>
+      <button type="button" onClick={() => {
+          const fresh = addTree(dictionary, [], boardGuesses);
+          onChange([...forest, ...(clues ? applyClues(dictionary, fresh, clues) : fresh)]);
+        }}>
         New Scenario?
       </button>
     </aside>

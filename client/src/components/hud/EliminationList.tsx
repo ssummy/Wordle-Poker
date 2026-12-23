@@ -9,11 +9,10 @@ export interface EliminationListProps {
   /** Returns an error message (for example a conflict) or null on success. */
   onAdd: (text: string) => string | null;
   onRemove: (letter: string) => void;
-  onAdvanced: () => void;
 }
 
-/** Scrollable Eliminated_Letters list with a text box and Advanced button (Req 6.1-6.3, 7.1). */
-export function EliminationList({ eliminated, onAdd, onRemove, onAdvanced }: EliminationListProps) {
+/** Eliminated_Letters shown as grey boxes, with a text box to add more (Req 6.1-6.3). */
+export function EliminationList({ eliminated, onAdd, onRemove }: EliminationListProps) {
   const [text, setText] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -26,8 +25,25 @@ export function EliminationList({ eliminated, onAdd, onRemove, onAdvanced }: Eli
     >
       {letters.map((l) => (
         <li key={l}>
-          <button type="button" aria-label={`Restore ${l.toUpperCase()}`} onClick={() => onRemove(l)}>
-            {l.toUpperCase()} ×
+          <button
+            type="button"
+            title="Click to restore this letter"
+            aria-label={`Restore ${l.toUpperCase()}`}
+            onClick={() => onRemove(l)}
+            style={{
+              width: 28,
+              height: 28,
+              padding: 0,
+              border: 'none',
+              borderRadius: 0,
+              background: '#787c7e',
+              color: '#fff',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              cursor: 'pointer',
+            }}
+          >
+            {l}
           </button>
         </li>
       ))}
@@ -84,9 +100,6 @@ export function EliminationList({ eliminated, onAdd, onRemove, onAdvanced }: Eli
         />
         <button type="button" onClick={submit}>
           Eliminate
-        </button>
-        <button type="button" onClick={onAdvanced}>
-          Advanced
         </button>
       </div>
       {message && (

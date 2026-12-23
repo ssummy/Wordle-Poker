@@ -14,6 +14,8 @@ export interface TreeNode {
   branches: TreeNode[];
   /** Guesses whose colors the player chose by hand (New Guess?), inherited by sub-branches. */
   colored?: BoardGuess[];
+  /** A Branch's constraints at the moment it was created. Reset returns the Branch to this. */
+  base?: Constraints;
   /** What Set word filled in from known guesses. null colors mean nothing is known about that letter. */
   auto?: AutoFill;
 }
@@ -91,6 +93,116 @@ export function candidateCount(node: TreeNode): number {
   return node.candidateSet.length;
 }
 
+/** What the viewer can tell about the secret word from other Players' visible tiles. */
+export interface Clues {
+  eliminated: string[];
+  known: (string | null)[];
+  presentNotAt: { letter: string; position: number }[];
+}
+
+/** A row of another Player's board, with null color where the letter is hidden. */
+export interface ClueRow {
+  word: string; // hidden letters are spaces
+  pattern: (Color | null)[];
+}
+
+export function emptyClues(): Clues {
+  return { eliminated: [], known: [null, null, null, null, null], presentNotAt: [] };
+}
+
+type VisibleTile = { letter: string | null; color: Color };
+
+/**
+ * Turns other Players' masked rows into facts about the shared secret. Only tiles whose letter is
+ * visible count. A face-up letter shows at every position holding it, so a grey tile for a letter with
+ * no green or yellow tile in its row means the letter is not in the word.
+ */
+export function cluesFromRows(rows: readonly (readonly VisibleTile[])[]): Clues {
+  const known: (string | null)[] = [null, null, null, null, null];
+  const present: { letter: string; position: number }[] = [];
+  const addPresent = (letter: string, position: number) => {
+    if (!present.some((p) => p.letter === letter && p.position === position)) present.push({ letter, position });
+  };
+  const grey = new Set<string>();
+  const live = new Set<string>();
+  for (const tiles of rows) {
+    const nonGrey = new Map<string, number>();
+    for (const t of tiles) if (t.letter && t.color !== 'grey') nonGrey.set(t.letter, (nonGrey.get(t.letter) ?? 0) + 1);
+    tiles.forEach((tile, i) => {
+      const letter = tile.letter;
+      if (!letter) return;
+      if (tile.color === 'green') {
+        if (known[i] === null) known[i] = letter;
+        live.add(letter);
+      } else if (tile.color === 'yellow') {
+        addPresent(letter, i);
+        live.add(letter);
+      } else if ((nonGrey.get(letter) ?? 0) > 0) {
+        addPresent(letter, i); // an extra copy: the letter is in the word, just not here
+      } else {
+        grey.add(letter);
+      }
+    });
+  }
+  const eliminated = [...grey].filter((l) => !live.has(l) && !known.includes(l)).sort();
+  return { eliminated, known, presentNotAt: present };
+}
+
+/** Rows to display: only rows with at least one visible letter, without duplicates. */
+export function clueRows(rows: readonly (readonly VisibleTile[])[]): ClueRow[] {
+  const seen = new Set<string>();
+  const out: ClueRow[] = [];
+  for (const tiles of rows) {
+    if (!tiles.some((t) => t.letter)) continue;
+    const row: ClueRow = {
+      word: tiles.map((t) => t.letter ?? ' ').join(''),
+      pattern: tiles.map((t) => (t.letter ? t.color : null)),
+    };
+    const key = row.word + '|' + row.pattern.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+/** The part of `next` that is not already in `prev`, so edits the player made are not undone. */
+export function newClues(prev: Clues, next: Clues): Clues {
+  return {
+    eliminated: next.eliminated.filter((l) => !prev.eliminated.includes(l)),
+    known: next.known.map((l, i) => (l !== null && prev.known[i] === null ? l : null)),
+    presentNotAt: next.presentNotAt.filter(
+      (p) => !prev.presentNotAt.some((q) => q.letter === p.letter && q.position === p.position),
+    ),
+  };
+}
+
+export function hasClues(c: Clues): boolean {
+  return c.eliminated.length > 0 || c.known.some((l) => l !== null) || c.presentNotAt.length > 0;
+}
+
+/** Adds clues to every node and recomputes the Candidate_Sets. */
+export function applyClues(dictionary: string[], forest: Forest, clues: Clues): Forest {
+  if (!hasClues(clues)) return forest;
+  const walk = (nodes: TreeNode[], base: string[]): TreeNode[] =>
+    nodes.map((n) => {
+      const c = cloneConstraints(n.constraints);
+      clues.known.forEach((l, i) => {
+        if (l && c.known[i] === null) {
+          c.known[i] = l;
+          c.eliminated.delete(l); // a clue is a fact, so it wins over an elimination
+        }
+      });
+      for (const p of clues.presentNotAt) {
+        if (!c.presentNotAt.some((q) => q.letter === p.letter && q.position === p.position)) c.presentNotAt.push({ ...p });
+        c.eliminated.delete(p.letter);
+      }
+      for (const l of clues.eliminated) if (!c.known.includes(l)) c.eliminated.add(l);
+      const candidateSet = candidates(base, c);
+      return { ...n, constraints: c, candidateSet, branches: walk(n.branches, candidateSet) };
+    });
+  return walk(forest, dictionary);
+}
 /** Creates a Tree initialized from the Board guesses with derived Eliminated_Letters. Req 5.3. */
 export function createTree(
   dictionary: string[],
@@ -230,6 +342,25 @@ function applyAutofill(n: TreeNode, word: string): TreeNode {
   return { ...n, word, constraints: c, auto };
 }
 
+/**
+ * Clears a node back to a blank slate: no word, no eliminated letters, no known positions, no child
+ * Branches and no recorded guesses. A Branch goes back to how it was when it was created instead.
+ */
+export function resetNode(dictionary: string[], forest: Forest, id: string): Forest {
+  if (!findNode(forest, id)) return forest;
+  return editNode(dictionary, forest, id, (n) => ({
+    id: n.id,
+    word: null,
+    constraints: n.base
+      ? cloneConstraints(n.base)
+      : { guesses: [], eliminated: new Set<string>(), known: [null, null, null, null, null], presentNotAt: [] },
+    candidateSet: [],
+    branches: [],
+    base: n.base,
+    colored: n.base ? n.colored : undefined,
+  }));
+}
+
 /** Sets the typed word of a node, accepted only if in the dictionary. Req 5.6. */
 export function setNodeWord(
   dictionary: string[],
@@ -265,6 +396,7 @@ export function addBranch(
     candidateSet: candidates(parent.candidateSet, constraints),
     branches: [],
     colored: [...(parent.colored ?? []), { word: parent.word, pattern: [...pattern] as Pattern }],
+    base: cloneConstraints(constraints),
   };
   const value = editNodeShallow(forest, parentId, (n) => ({ ...n, branches: [...n.branches, branch] }));
   return { ok: true, value };

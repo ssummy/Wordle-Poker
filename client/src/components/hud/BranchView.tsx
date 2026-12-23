@@ -1,19 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { pies, type AdvancedEntry, type BoardGuess, type Color, type Pattern, type TreeNode } from '@wordle/shared';
 import { LetterPie } from './LetterPie';
 import { EliminationList } from './EliminationList';
-import { AdvancedDialog } from './AdvancedDialog';
+import { AddLetters } from './AddLetters';
 import { RemainingWords } from './RemainingWords';
 
 export interface NodeActions {
   /** Each returns an error message or null on success. */
   setWord: (id: string, word: string) => string | null;
+  /** Sets a scenario's word when the player's board guess arrives. */
+  autoSetWord: (id: string, word: string) => void;
+  /** Clears a node back to a blank slate. */
+  reset: (id: string) => void;
   addBranch: (id: string, pattern: Pattern) => string | null;
   remove: (id: string) => void;
   addEliminated: (id: string, text: string) => string | null;
   removeEliminated: (id: string, letter: string) => void;
+  /** Rows from other Players' visible tiles, shown under Flipped Letters above Add letters. */
+  flippedRows: { word: string; pattern: (Color | null)[] }[];
   /** True when the text is a word the game accepts as a guess. */
   isValidWord: (word: string) => boolean;
+  /** The player's official guesses on the big board, shown above each scenario's pie chart. */
+  boardGuesses: readonly BoardGuess[];
   /** Latest word typed on the big board, used to pre-fill a scenario's word box. */
   prefillWord: string | null;
   applyAdvanced: (id: string, entries: AdvancedEntry[], eliminated?: string[], addedColored?: BoardGuess[]) => string | null;
@@ -51,7 +59,6 @@ function entriesOf(node: TreeNode): AdvancedEntry[] {
 export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [branchPattern, setBranchPattern] = useState<Pattern>(['grey', 'grey', 'grey', 'grey', 'grey']);
   const [picking, setPicking] = useState(false);
   // Once clicked, Next Guess! stays grey for the rest of this node's life.
@@ -65,6 +72,31 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
   const spotlight = node.word === null && !actions.isValidWord(text);
   const count = node.candidateSet.length;
   const wordPies = node.word ? pies(node.word, node.candidateSet) : null;
+
+  // When the player makes an official guess, a scenario with no word yet takes that guess as its word.
+  // Scenarios created after earlier guesses, and ones the player has typed into, are left alone.
+  const guessCount = node.constraints.guesses.length;
+  const seenGuesses = useRef(guessCount);
+  useEffect(() => {
+    const grew = guessCount > seenGuesses.current;
+    seenGuesses.current = guessCount;
+    if (grew && kind === 'tree' && node.word === null && (typed === null || typed === '')) {
+      actions.autoSetWord(node.id, node.constraints.guesses[guessCount - 1].word);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guessCount]);
+
+  // After the word is set the button becomes Reset, until the player types a different word.
+  const canReset = node.word !== null && text === '';
+
+  const resetAll = () => {
+    actions.reset(node.id);
+    setTyped(null);
+    setError(null);
+    setPicking(false);
+    setNextClicked(false);
+    setBranchPattern(['grey', 'grey', 'grey', 'grey', 'grey']);
+  };
 
   const submitWord = () => {
     const err = actions.setWord(node.id, text);
@@ -95,18 +127,52 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              submitWord();
+              if (!canReset) submitWord();
             }
           }}
           style={spotlight ? { width: 80, ...SPOTLIGHT } : { width: 80 }}
         />
-        <button type="button" onClick={submitWord} style={actions.isValidWord(text) ? GREEN_BTN : undefined}>
-          Set word
+        <button
+          type="button"
+          onClick={canReset ? resetAll : submitWord}
+          style={!canReset && actions.isValidWord(text) ? GREEN_BTN : undefined}
+        >
+          {canReset ? 'Reset' : 'Set word'}
         </button>
       </div>
       {error && (
         <div role="alert" className="hud-error">
           {error}
+        </div>
+      )}
+
+      {kind === 'tree' && actions.boardGuesses.length > 0 && (
+        <div className="your-guesses" aria-label="Your guesses" style={{ margin: '6px 0' }}>
+          <div style={{ fontWeight: 600, marginBottom: 2 }}>Your guesses</div>
+          {actions.boardGuesses.map((g, i) => (
+            <div key={i} style={{ display: 'flex', gap: 2, marginBottom: 2 }}>
+              {[...g.word].map((ch, j) => (
+                <span
+                  key={j}
+                  title={g.pattern[j]}
+                  style={{
+                    width: 28,
+                    height: 28,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxSizing: 'border-box',
+                    background: BG[g.pattern[j]],
+                    color: '#fff',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {ch}
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
       )}
 
@@ -126,13 +192,22 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
         </div>
       )}
 
+      <AddLetters
+        // Remount when a reset or word change clears the node, so half-typed letters do not linger.
+        key={node.id + ':' + (node.word ?? '')}
+        entries={entriesOf(node)}
+        eliminated={node.constraints.eliminated}
+        flipped={actions.flippedRows}
+        colored={node.colored}
+        onApply={(entries, elim, added) => actions.applyAdvanced(node.id, entries, elim, added)}
+      />
+
       <RemainingWords words={node.candidateSet} />
 
       <EliminationList
         eliminated={node.constraints.eliminated}
         onAdd={(t) => actions.addEliminated(node.id, t)}
         onRemove={(l) => actions.removeEliminated(node.id, l)}
-        onAdvanced={() => setShowAdvanced(true)}
       />
 
       {node.word && (
@@ -192,20 +267,6 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
         </div>
       )}
 
-      {showAdvanced && (
-        <AdvancedDialog
-          initial={entriesOf(node)}
-          guessed={node.auto ? [{ word: node.auto.word, pattern: node.auto.colors }] : []}
-          colored={node.colored}
-          eliminated={node.constraints.eliminated}
-          onCancel={() => setShowAdvanced(false)}
-          onConfirm={(entries, elim, added) => {
-            const err = actions.applyAdvanced(node.id, entries, elim, added);
-            if (!err) setShowAdvanced(false);
-            return err;
-          }}
-        />
-      )}
 
       {node.branches.length > 0 && (
         <div className="hud-branches" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start' }}>

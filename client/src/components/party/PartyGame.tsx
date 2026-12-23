@@ -216,7 +216,13 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
         )}
       </section>
       {view.settings.hudEnabled && me && (
-        <PartyHud dictionary={dictionary} allowed={allowed} board={me.board} round={view.round} />
+        <PartyHud
+          dictionary={dictionary}
+          allowed={allowed}
+          board={me.board}
+          others={view.players.filter((p) => p.id !== me.id)}
+          round={view.round}
+        />
       )}
     </main>
   );
