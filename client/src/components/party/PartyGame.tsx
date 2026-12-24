@@ -232,24 +232,27 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
   const mustChoosePenalty =
     view.phase === 'roundEnd' && view.winOrder[1] === view.you.id && view.nextPenaltyLetter === null;
 
+  // The Player whose card the viewer may flip. The server says who, which is not always the previous seat.
+  const flipTarget = view.you.flipAvailable ? (view.players.find((p) => p.id === view.you.flipTargetId) ?? null) : null;
+
   const message = localMessage ?? (isActive ? (error?.message ?? null) : null);
 
   return (
     <main className="party-game" style={{ display: 'flex', gap: 24, alignItems: 'flex-start', padding: 16 }}>
+      {inRound && flipTarget && (
+        <FlipRevealPicker
+          precedingName={flipTarget.name}
+          firstGuessTiles={flipTarget.board[0]?.tiles ?? null}
+          flipAvailable={view.you.flipAvailable}
+          eliminated={view.you.status === 'eliminated'}
+          onFlip={(position) => dispatch({ type: 'flipReveal', position })}
+        />
+      )}
       {mustChoosePenalty && <PenaltyPrompt onChoose={(letter) => dispatch({ type: 'choosePenalty', letter })} />}
       <section style={{ flex: 1, textAlign: 'center', position: 'relative', minWidth: 0 }}>
         {(inRound || view.phase === 'roundEnd') && (
           <div className="party-top-left">
             {!topFree && faceUpPanel}
-            {inRound && preceding && (
-              <FlipRevealPicker
-                precedingName={preceding.name}
-                firstGuessTiles={preceding.board[0]?.tiles ?? null}
-                flipAvailable={view.you.flipAvailable}
-                eliminated={view.you.status === 'eliminated'}
-                onFlip={(position) => dispatch({ type: 'flipReveal', position })}
-              />
-            )}
           </div>
         )}
         <PokerTable

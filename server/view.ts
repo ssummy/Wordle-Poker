@@ -42,6 +42,7 @@ export function viewFor(room: Room, playerId: string, now: number): RoomView {
         requirements: m.requirements.map((r) => ({ ...r })),
       })),
       flipAvailable: viewer.flipAvailable,
+      flipTargetId: viewer.flipAvailable ? viewer.flipTargetId : null,
       status: viewer.status,
       revealed: [...viewer.revealed],
     },

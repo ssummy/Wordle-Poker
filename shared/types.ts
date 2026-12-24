@@ -179,6 +179,8 @@ export interface RoomView {
     preMove: string | null;
     conditionalMoves: ConditionalMove[];
     flipAvailable: boolean;
+    /** Whose First_Guess the viewer may flip a tile of, while flipAvailable is true. */
+    flipTargetId: string | null;
     status: Player['status'];
     /** The viewer's own Revealed_Letters this Round (shown as Face Up Letters). */
     revealed: string[];

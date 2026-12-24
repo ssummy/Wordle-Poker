@@ -161,6 +161,63 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
         </div>
       )}
 
+      {node.word && (
+        <div style={{ marginTop: 6 }}>
+          <button
+            type="button"
+            onClick={() => {
+              // Pre-color the tiles from what Set word filled in; unknown letters start grey.
+              if (node.auto) setBranchPattern(node.auto.colors.map((c) => c ?? 'grey') as Pattern);
+              setPicking(true);
+              setNextClicked(true);
+            }}
+            // Green until it has been clicked, then grey like the other buttons.
+            style={nextClicked ? undefined : GREEN_BTN}
+          >
+            Next Guess!
+          </button>
+          {picking && (
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 6 }}>
+              {branchPattern.map((c, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={`Tile ${i + 1} ${c}`}
+                  onClick={() => {
+                    const next = [...branchPattern] as Pattern;
+                    next[i] = NEXT[c];
+                    setBranchPattern(next);
+                  }}
+                  style={{ background: BG[c], color: '#fff', width: 28, height: 28 }}
+                >
+                  {node.word![i].toUpperCase()}
+                </button>
+              ))}
+              <button
+                type="button"
+                style={GREEN_BTN}
+                onClick={() => {
+                  setError(actions.addBranch(node.id, branchPattern));
+                  setPicking(false);
+                  setBranchPattern(['grey', 'grey', 'grey', 'grey', 'grey']);
+                }}
+              >
+                Next!
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPicking(false);
+                  setNextClicked(false); // Cancel puts Next Guess! back to green
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {kind === 'tree' && node.constraints.guesses.length > 0 && (
         <div className="your-guesses" aria-label="Your guesses" style={{ margin: '6px 0' }}>
           <div style={{ fontWeight: 600, marginBottom: 2 }}>Your guesses</div>
@@ -225,64 +282,6 @@ export function NodeView({ node, actions, kind, index = 0 }: NodeViewProps) {
         onAdd={(t) => actions.addEliminated(node.id, t)}
         onRemove={restoreLetter}
       />
-
-      {node.word && (
-        <div style={{ marginTop: 6 }}>
-          <button
-            type="button"
-            onClick={() => {
-              // Pre-color the tiles from what Set word filled in; unknown letters start grey.
-              if (node.auto) setBranchPattern(node.auto.colors.map((c) => c ?? 'grey') as Pattern);
-              setPicking(true);
-              setNextClicked(true);
-            }}
-            // Green until it has been clicked, then grey like the other buttons.
-            style={nextClicked ? undefined : GREEN_BTN}
-          >
-            Next Guess!
-          </button>
-          {picking && (
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 6 }}>
-              {branchPattern.map((c, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={`Tile ${i + 1} ${c}`}
-                  onClick={() => {
-                    const next = [...branchPattern] as Pattern;
-                    next[i] = NEXT[c];
-                    setBranchPattern(next);
-                  }}
-                  style={{ background: BG[c], color: '#fff', width: 28, height: 28 }}
-                >
-                  {node.word![i].toUpperCase()}
-                </button>
-              ))}
-              <button
-                type="button"
-                style={GREEN_BTN}
-                onClick={() => {
-                  setError(actions.addBranch(node.id, branchPattern));
-                  setPicking(false);
-                  setBranchPattern(['grey', 'grey', 'grey', 'grey', 'grey']);
-                }}
-              >
-                Next!
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPicking(false);
-                  setNextClicked(false); // Cancel puts Next Guess! back to green
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
 
       {node.branches.length > 0 && (
         <div className="hud-branches" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start' }}>
