@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomView } from '@wordle/shared';
 import { CenterBoard } from './CenterBoard';
 import { interpolate } from './interpolate';
@@ -52,6 +52,14 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
   const frameRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
   const [centerScale, setCenterScale] = useState(1);
+  // Bumped when the window is resized or the fonts finish loading, which can change sizes.
+  const [layoutTick, setLayoutTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setLayoutTick((n) => n + 1);
+    window.addEventListener('resize', bump);
+    void document.fonts?.ready.then(bump);
+    return () => window.removeEventListener('resize', bump);
+  }, []);
 
   // A new snapshot resets the interpolation base.
   useEffect(() => {
@@ -69,7 +77,7 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
   const active = seats.find((p) => p.id === view.activeId) ?? null;
   const timerAtZero = active !== null && view.phase === 'inRound' && turnSecondsLeft <= 0;
   const waiting = view.you.status === 'waitingRejoin';
-  const faceUp = new Set(view.you.revealed);
+  const faceUp = useMemo(() => new Set(view.you.revealed), [view.you.revealed]);
 
   // Seats sit on different flat edges of the octagon, spread evenly. Two players land left and right.
   const n = seats.length;
@@ -77,6 +85,12 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
 
   // When the table gets small (zoomed in or a narrow window) the seats close in on the center board.
   // Shrink the center board just enough that it touches the nearest seats without overlapping them.
+  // Changes only when something that affects sizes or positions changes, not on every clock tick.
+  const layoutKey = JSON.stringify([
+    view.phase,
+    view.activeId,
+    seats.map((p) => [p.id, p.name, p.status, p.connected, p.board.length, p.roundsWon]),
+  ]);
   useLayoutEffect(() => {
     const frame = frameRef.current;
     const center = centerRef.current;
@@ -100,7 +114,7 @@ export function PokerTable({ view, onRejoin, current, message, penaltyLetter = n
     });
     const next = Math.max(MIN_CENTER_SCALE, Math.min(1, scale));
     setCenterScale((prev) => (Math.abs(prev - next) > 0.002 ? next : prev));
-  });
+  }, [layoutKey, message, penaltyLetter, topCenter !== undefined, layoutTick]);
 
   return (
     <div className="poker-table" data-testid="poker-table" style={{ width: '100%' }}>

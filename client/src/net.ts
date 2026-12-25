@@ -34,6 +34,28 @@ export type GameAction = Exclude<Action, { type: 'join' }>;
 
 type Listener = () => void;
 
+/**
+ * The server sends a full snapshot about once a second. Most of it has not changed, so any part equal
+ * to what the screen already has keeps its old object. Components that compare by reference then skip
+ * redrawing, which keeps taps on the on-screen keyboard responsive.
+ */
+export function shareUnchanged(prev: RoomView | null, next: RoomView): RoomView {
+  if (!prev) return next;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const players = next.players.map((p) => {
+    const old = prev.players.find((q) => q.id === p.id);
+    return old && same(old, p) ? old : p;
+  });
+  const playersSame = players.length === prev.players.length && players.every((p, i) => p === prev.players[i]);
+  return {
+    ...next,
+    players: playersSame ? prev.players : players,
+    you: same(prev.you, next.you) ? prev.you : next.you,
+    settings: same(prev.settings, next.settings) ? prev.settings : next.settings,
+    winOrder: same(prev.winOrder, next.winOrder) ? prev.winOrder : next.winOrder,
+  };
+}
+
 export function defaultUrl(): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
   return `${proto}://${window.location.host}/ws`;
@@ -234,7 +256,10 @@ export class PartyClient {
         break;
       }
       case 'view':
-        this.set({ view: payload as unknown as RoomView, roomId: (payload as unknown as RoomView).roomId });
+        {
+          const incoming = payload as unknown as RoomView;
+          this.set({ view: shareUnchanged(this.state.view, incoming), roomId: incoming.roomId });
+        }
         break;
       case 'error': {
         const code = String(payload.code);

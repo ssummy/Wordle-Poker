@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Pattern, RoomView } from '@wordle/shared';
 import { Board } from '../Board';
 
@@ -14,7 +15,7 @@ export interface CenterBoardProps {
 }
 
 /** The Active_Player's Board in the middle of the table, masked per visibility. Req 10.6, 10.8. */
-export function CenterBoard({ player, current = '', message = null, faceUp, penaltyLetter = null }: CenterBoardProps) {
+export const CenterBoard = memo(function CenterBoard({ player, current = '', message = null, faceUp, penaltyLetter = null }: CenterBoardProps) {
   if (!player) return <div className="center-board center-empty" />;
   const guesses = player.board.map((row) => ({
     // Hidden letters render as blank tiles.
@@ -55,4 +56,4 @@ export function CenterBoard({ player, current = '', message = null, faceUp, pena
       />
     </div>
   );
-}
+});

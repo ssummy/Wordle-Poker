@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { validateGuess, type ConditionalMove, type RoomView } from '@wordle/shared';
 import { Keyboard, letterStatuses } from '../Keyboard';
 import { ConditionGrid, FlipRevealPicker, PreMovePanel } from '../moves';
@@ -235,6 +235,9 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
   // The Player whose card the viewer may flip. The server says who, which is not always the previous seat.
   const flipTarget = view.you.flipAvailable ? (view.players.find((p) => p.id === view.you.flipTargetId) ?? null) : null;
 
+  // Keeps the same array between key presses so the memoized HUD is not redrawn for every letter.
+  const otherPlayers = useMemo(() => view.players.filter((p) => p.id !== view.you.id), [view.players, view.you.id]);
+
   const message = localMessage ?? (isActive ? (error?.message ?? null) : null);
 
   return (
@@ -314,7 +317,7 @@ export function PartyGame({ view, dictionary, allowed, error, dispatch }: PartyG
           dictionary={dictionary}
           allowed={allowed}
           board={me.board}
-          others={view.players.filter((p) => p.id !== me.id)}
+          others={otherPlayers}
           round={view.round}
         />
       )}

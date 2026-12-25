@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { formatBank } from '@wordle/shared';
 import type { RoomView } from '@wordle/shared';
 import { MiniBoard } from './MiniBoard';
@@ -17,7 +18,7 @@ export interface SeatProps {
 }
 
 /** One Player's Seat. Req 10.3, 10.4, 10.7, 10.9, 10.10, 18.6, 18.7. */
-export function Seat({ player, active, isYou, bankSeconds, bankCountingDown, faceUp }: SeatProps) {
+export const Seat = memo(function Seat({ player, active, isYou, bankSeconds, bankCountingDown, faceUp }: SeatProps) {
   const eliminated = player.status !== 'active';
   const highlight = active && bankCountingDown;
   return (
@@ -77,4 +78,4 @@ export function Seat({ player, active, isYou, bankSeconds, bankCountingDown, fac
       )}
     </div>
   );
-}
+});

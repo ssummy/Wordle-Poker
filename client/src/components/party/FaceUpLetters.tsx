@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, memo } from 'react';
 import { DEFAULT_REVEALED, largestRemainderPercentages, type Pie, type RoomView } from '@wordle/shared';
 import { LetterPie } from '../hud/LetterPie';
 
@@ -37,7 +37,7 @@ function pieFor(letter: string, players: RoomView['players']): Pie {
  * A Player's face-up letters as small pies on one line. The arrow beside the name opens a list of
  * Players to look at instead; by default the panel follows whoever's turn it is.
  */
-export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null, large = false, roundOne = false }: FaceUpLettersProps) {
+export const FaceUpLetters = memo(function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null, large = false, roundOne = false }: FaceUpLettersProps) {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
@@ -167,4 +167,4 @@ export function FaceUpLetters({ players, viewerId, ownerId, penaltyLetter = null
       )}
     </section>
   );
-}
+});

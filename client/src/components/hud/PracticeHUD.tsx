@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, memo } from 'react';
 import {
   addBranch,
   addEliminated,
@@ -32,7 +32,7 @@ export interface PracticeHUDProps {
 }
 
 /** Panel to the right of the Board holding all Trees. */
-export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses, flippedSource }: PracticeHUDProps) {
+export const PracticeHUD = memo(function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesses, flippedSource }: PracticeHUDProps) {
   const actions = useMemo<NodeActions>(
     () => ({
       setFlippedRows: (id, rows) => {
@@ -93,4 +93,4 @@ export function PracticeHUD({ dictionary, allowed, forest, onChange, boardGuesse
       </button>
     </aside>
   );
-}
+});

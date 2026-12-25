@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, memo } from 'react';
 
 /**
  * Collapsible list of the node's remaining candidate words. The box scrolls, and the user can
  * drag its bottom-right corner to make it taller. Words render only while the list is open.
  */
-export function RemainingWords({ words }: { words: readonly string[] }) {
+export const RemainingWords = memo(function RemainingWords({ words }: { words: readonly string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -45,4 +45,4 @@ export function RemainingWords({ words }: { words: readonly string[] }) {
       )}
     </details>
   );
-}
+});

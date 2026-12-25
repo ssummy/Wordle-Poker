@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, memo } from 'react';
 import {
   addBoardGuessToAll,
   addTree,
@@ -39,7 +39,7 @@ export interface PartyHudProps {
 }
 
 /** Practice_HUD for Party_Mode, built from the masked view only (Req 9.2, 9.5). */
-export function PartyHud({ dictionary, allowed, board, others = [], round }: PartyHudProps) {
+export const PartyHud = memo(function PartyHud({ dictionary, allowed, board, others = [], round }: PartyHudProps) {
   const guesses = visibleGuesses(board);
   const source: SourceRow[] = others.flatMap((p) => p.board.map((r, i) => ({ key: p.id + ':' + i, tiles: r.tiles })));
   const sourceKey = JSON.stringify(source);
@@ -80,4 +80,4 @@ export function PartyHud({ dictionary, allowed, board, others = [], round }: Par
       flippedSource={source}
     />
   );
-}
+});
